@@ -25,8 +25,13 @@ function listRubySpecs(dir) {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...listRubySpecs(full));
-    else if (entry.name.endsWith('_spec.rb')) out.push(relative(rubySpecDir, full));
+    if (entry.isDirectory()) {
+      // spec/fixtures/formulas is the formulas repo submodule (not this gem's
+      // own specs); a developer checkout with submodules initialized must not
+      // trip the mirror check.
+      if (relative(rubySpecDir, full) === 'fixtures') continue;
+      out.push(...listRubySpecs(full));
+    } else if (entry.name.endsWith('_spec.rb')) out.push(relative(rubySpecDir, full));
   }
   return out.sort();
 }

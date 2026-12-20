@@ -1,5 +1,5 @@
-// Validator port tests (Ruby lib/fontist/validator.rb + validation.rb —
-// lib-only subsystem without its own Ruby spec file).
+// Validator port tests (Ruby lib/fontist/validator.rb + validation.rb,
+// fontist/validator_spec.rb).
 import { promises as fsp } from 'node:fs';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
