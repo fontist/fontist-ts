@@ -479,6 +479,147 @@
       "status": "mirrored",
       "ts": "spec/mirror/incremental_index_spec.ts",
       "note": "scanner with signatures, formats, cache reuse"
+    },
+    "fontist/cli_find_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby CLI find command (not exposed by the TS CLI)"
+    },
+    "fontist/convert_cli_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby convert CLI command (not exposed by the TS CLI)"
+    },
+    "fontist/css_cli_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby fontist css CLI (CSS subsystem not in TS)"
+    },
+    "fontist/css_local_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Css.local fontconfig lookup (CSS subsystem not in TS)"
+    },
+    "fontist/css_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Css stylesheet resolution (CSS subsystem not in TS)"
+    },
+    "fontist/css_styles_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Css::Styles model (CSS subsystem not in TS)"
+    },
+    "fontist/font_file_web_formats_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby FontFile web-format paths"
+    },
+    "fontist/font_installer_format_styles_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby FontInstaller format styles"
+    },
+    "fontist/font_installer_operations_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby FontInstaller operations suite"
+    },
+    "fontist/font_operations_cli_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby CLI font operations command"
+    },
+    "fontist/font_operations_engine_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby FontOperations engine routing"
+    },
+    "fontist/font_operations_instance_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby FontOperations::Instance"
+    },
+    "fontist/font_operations_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby FontOperations suite"
+    },
+    "fontist/from_file_cache_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby FromFileCache"
+    },
+    "fontist/import/google/formula_builders/formula_builder_v5_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Google import FormulaBuilderV5"
+    },
+    "fontist/import/google/static_identity_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Google import StaticIdentity"
+    },
+    "fontist/import/google/variable_font_source_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Google import variable font source"
+    },
+    "fontist/import_cli_windows_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Windows FOD import CLI"
+    },
+    "fontist/indexes/formula_key_to_path_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby formula key to path index"
+    },
+    "fontist/indexes/lookup_sidecar_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby lookup sidecar index"
+    },
+    "fontist/json_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby JSON compatibility layer"
+    },
+    "fontist/manifest_locate_selection_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby manifest font locate selection"
+    },
+    "fontist/native_index_parity_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby/engine native index rebuild parity"
+    },
+    "fontist/native_routing_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Fontisan tier routing for scans"
+    },
+    "fontist/resource_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Resource model"
+    },
+    "fontist/runtime_contract_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby runtime contract"
+    },
+    "fontist/system_index_adoption_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby system index adoption"
+    },
+    "fontist/system_index_batch_scan_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby batch font scan for the indexes"
+    },
+    "fontist/utils/curl_downloader_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby curl downloader utility"
+    },
+    "fontist/utils/safe_filename_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby safe filename helper"
+    },
+    "fontist/validator_spec.rb": {
+      "status": "partial",
+      "ts": "spec/validator.spec.ts",
+      "note": "validate_single/validate_all, validation cache hit/miss"
+    },
+    "fontist/variable_font_index_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby variable font index entries"
+    },
+    "fontist/weights_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Weights model"
+    },
+    "fontist/yaml_backend_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby YamlBackend"
+    },
+    "performance/scan_path_perf_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby scan path performance benchmark"
     }
   }
 }
