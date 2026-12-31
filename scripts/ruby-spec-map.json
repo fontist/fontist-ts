@@ -640,6 +640,10 @@
     "fontist/utils/omnizip_spec.rb": {
       "status": "not-ported",
       "note": "Ruby omnizip gem wrapper; the TS port has its own zip/tar extractors and system 7z fallback"
+    },
+    "fontist/autoloads_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby autoload graph check; the TS port uses static ESM imports (no autoloads)"
     }
   }
 }
