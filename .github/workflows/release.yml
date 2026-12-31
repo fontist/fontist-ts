@@ -1,4 +1,4 @@
-# Release workflow for the unscoped npm package `fontist` (repo
+# Release workflow for the scoped npm package `@fontist/fontist` (repo
 # fontist/fontist-ts). Publishing uses npm Trusted Publishing (GitHub OIDC);
 # the package's Trusted Publisher on npmjs.com names this workflow file:
 # release.yml. Never push release tags manually.

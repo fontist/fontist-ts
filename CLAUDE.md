@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`fontist` (npm package, source repo `fontist/fontist-ts`) is the TypeScript port of the Ruby
+`@fontist/fontist` (npm package, source repo `fontist/fontist-ts`) is the TypeScript port of the Ruby
 Fontist gem (`../fontist` in a standard checkout, https://github.com/fontist/fontist). It
 installs openly-licensed fonts and provides an API/CLI for managing fonts, driven by
 **formulas** — YAML recipes in the `fontist/formulas` repo describing downloads, licenses,
