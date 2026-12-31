@@ -2,9 +2,10 @@
 // Fetch the fontist/formulas corpus (the v5 branch's Formulas/ tree) at the
 // revision pinned in FORMULAS_REV, for the corpus conformance spec.
 // usage: node scripts/corpus-fetch.mjs [dest]   (default ./.corpus/formulas)
-// FONTIST_FORMULAS_SRC may name an existing formulas checkout holding Formulas/ at the pinned rev.
+// FONTIST_FORMULAS_SRC may name an existing formulas checkout holding Formulas/.
+// The pinned GitHub tarball is a single ~38 MB transfer; only Formulas/ is extracted.
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,13 +19,24 @@ if (!existsSync(formulas)) {
   if (process.env.FONTIST_FORMULAS_SRC) {
     cpSync(join(process.env.FONTIST_FORMULAS_SRC, 'Formulas'), formulas, { recursive: true });
   } else {
-    const tmp = join(dest, '_clone');
-    const git = (...a) => execFileSync('git', a, { stdio: 'inherit' });
-    git('clone', '--quiet', '--filter=blob:none', '--no-checkout', 'https://github.com/fontist/formulas', tmp);
-    git('-C', tmp, 'checkout', '--quiet', rev, '--', 'Formulas');
-    renameSync(join(tmp, 'Formulas'), formulas);
-    rmSync(tmp, { recursive: true, force: true });
+    const url = `https://github.com/fontist/formulas/archive/${rev}.tar.gz`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`formulas archive ${rev}: HTTP ${res.status}`);
+    const archive = join(dest, `formulas-${rev}.tar.gz`);
+    writeFileSync(archive, Buffer.from(await res.arrayBuffer()));
+    execFileSync('tar', [
+      '-xzf',
+      archive,
+      '-C',
+      dest,
+      '--strip-components=1',
+      `formulas-${rev}/Formulas`,
+    ]);
+    rmSync(archive, { force: true });
   }
 }
-const count = execFileSync('find', [formulas, '-name', '*.yml'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean).length;
+const count = execFileSync('find', [formulas, '-name', '*.yml'], { encoding: 'utf8' })
+  .trim()
+  .split('\n')
+  .filter(Boolean).length;
 console.log(`corpus-fetch: ${count} formulas at ${rev}`);
