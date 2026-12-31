@@ -83,6 +83,13 @@ interface CliFlags {
   keepOriginal?: boolean;
   confirmLicense?: boolean;
   collectionIndex?: string;
+  static?: boolean;
+  both?: boolean;
+  instance?: string;
+  subsetUnicodes?: string;
+  subsetText?: string;
+  fallbackToOriginal?: boolean;
+  weights?: string;
   limit?: string;
   dryRun?: boolean;
   name?: string;
@@ -178,20 +185,52 @@ function installSpecOptions(command: Command): Command {
     .option('--prefer-format <format>', 'Preferred format when multiple available')
     .option('--transcode-path <dir>', 'Directory to save transcoded fonts')
     .option('--keep-original', 'Keep original font after transcoding', true)
-    .option('--collection-index <index>', 'Index of the face inside a collection (ttc/otc)');
+    .option('--collection-index <index>', 'Index of the face inside a collection (ttc/otc)')
+    .option('--static', 'Install static fonts instead of variable fonts')
+    .option('--variable', 'Install variable fonts instead of static fonts')
+    .option('--both', 'Install both the static and the variable variants')
+    .option('--instance <instance>', 'Install a static instance of a variable font (e.g. wght=300,wdth=90)')
+    .option('--subset-unicodes <unicodes>', 'Keep only these codepoints (e.g. U+0020-007E,U+00E9)')
+    .option('--subset-text <text>', 'Keep only the glyphs for these characters')
+    .option('--fallback-to-original', 'If conversion fails, install the original format instead');
 }
 
 function formatSpecFrom(flags: CliFlags): FormatSpec | null {
-  const spec = FormatSpec.fromOptions({
+  const weights = flags.weights
+    ? flags.weights.split(',').map((w) => Number(w.trim())).filter((w) => Number.isFinite(w))
+    : [];
+  const anyFlag =
+    flags.format !== undefined ||
+    flags.variableAxes !== undefined ||
+    flags.preferVariable === true ||
+    flags.variable === true ||
+    flags.static === true ||
+    flags.both === true ||
+    flags.preferFormat !== undefined ||
+    flags.transcodePath !== undefined ||
+    flags.collectionIndex !== undefined ||
+    flags.subsetUnicodes !== undefined ||
+    flags.subsetText !== undefined ||
+    flags.instance !== undefined ||
+    flags.fallbackToOriginal === true ||
+    weights.length > 0;
+  if (!anyFlag) return null;
+  return FormatSpec.fromOptions({
     format: flags.format,
     variableAxes: parseVariableAxes(flags.variableAxes),
     preferVariable: flags.preferVariable ?? false,
+    variable: flags.variable === true ? true : flags.static === true ? false : null,
+    allVariants: flags.both === true,
     preferFormat: flags.preferFormat ?? null,
     transcodePath: flags.transcodePath ?? null,
     keepOriginal: flags.keepOriginal ?? null,
     collectionIndex: flags.collectionIndex ? Number.parseInt(flags.collectionIndex, 10) : null,
+    subsetUnicodes: flags.subsetUnicodes ?? null,
+    subsetText: flags.subsetText ?? null,
+    instance: flags.instance ?? null,
+    weights,
+    fallbackToOriginal: flags.fallbackToOriginal === true,
   });
-  return spec.hasConstraints() ? spec : null;
 }
 
 

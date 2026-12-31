@@ -221,6 +221,8 @@ export class FontExtractError extends FontistError {}
 
 export class CollectionIndexError extends FontistError {}
 
+export class InstanceError extends FontistError {}
+
 export class FormulaIndexNotFoundError extends FontistError {}
 
 export class MissingAttributeError extends FontistError {}

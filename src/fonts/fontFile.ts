@@ -25,6 +25,7 @@ export interface FontFileInfo {
   licenseUrl: string | null;
   isVariable: boolean;
   variableAxes: string[];
+  weightClass: number | null;
   collectionIndex: number | null;
 }
 
@@ -119,6 +120,9 @@ export class FontFile {
   get isVariable(): boolean {
     return this.info.isVariable;
   }
+  get weightClass(): number | null {
+    return this.info.weightClass;
+  }
   get variableAxes(): string[] {
     return this.info.variableAxes;
   }
@@ -153,6 +157,7 @@ function buildInfo(
     licenseUrl: font.licenseUrl(),
     isVariable: font.isVariable(),
     variableAxes: font.variableAxes().map((axis) => axis.tag),
+    weightClass: font.weightClass(),
     collectionIndex,
   };
 }

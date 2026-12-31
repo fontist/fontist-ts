@@ -12,6 +12,7 @@ export interface SystemIndexFontData {
   type: string | null;
   preferred_family_name: string | null;
   preferred_subfamily_name: string | null;
+  collection_index?: number | null;
   file_size: number;
   file_mtime: number;
   format: string | null;
@@ -42,6 +43,9 @@ export class SystemIndexFont {
 
   get preferredSubfamilyName(): string | null {
     return this.data.preferred_subfamily_name;
+  }
+  get collectionIndex(): number | null {
+    return this.data.collection_index ?? null;
   }
   get format(): string | null {
     return this.data.format;

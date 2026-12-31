@@ -117,7 +117,9 @@ export abstract class SerializableModel {
   }
 
   static fromYaml(text: string): SerializableModel {
-    return this.fromYamlObject(yaml.parse(text));
+    // Ruby's Psych keeps the last duplicate mapping key; mirror that (some
+    // corpus formulas carry a corrected duplicate `weight:` line).
+    return this.fromYamlObject(yaml.parse(text, { uniqueKeys: false }));
   }
 
   static async fromYamlFile(filePath: string): Promise<SerializableModel> {

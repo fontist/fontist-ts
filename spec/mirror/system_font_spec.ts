@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SystemFont } from '../../src/system/systemFont.js';
-import { makeOtf, makeTtf, testEnv, type TestEnv } from '../helpers/index.js';
+import { makeOtf, makeTtf, testEnv, writeInstalledIndex, type TestEnv } from '../helpers/index.js';
 
 const envs: TestEnv[] = [];
 
@@ -82,5 +82,67 @@ describe('system.yml pattern data', () => {
     resetSystemFontPathsCache();
     const third = await systemFontScanTargets(ctx as never);
     expect(third).not.toBe(first);
+  });
+});
+
+describe('SystemFont cuts', () => {
+  async function cutsEnv(entries: Parameters<typeof writeInstalledIndex>[2]): Promise<TestEnv> {
+    const e = await testEnv();
+    envs.push(e);
+    await writeInstalledIndex(e, 'fontist', entries);
+    await writeInstalledIndex(e, 'user', []);
+    await writeInstalledIndex(e, 'system', []);
+    return e;
+  }
+
+  it('typographicFamilyCuts finds cuts by preferred family name', async () => {
+    const e = await cutsEnv([
+      {
+        path: '/fonts/Nacelle-SemiBold.otf',
+        family_name: 'Nacelle SemiBold',
+        preferred_family_name: 'Nacelle',
+        preferred_subfamily_name: 'SemiBold',
+        type: 'Regular',
+        format: 'otf',
+      },
+      {
+        path: '/fonts/Nacelle-Regular.otf',
+        family_name: 'Nacelle',
+        type: 'Regular',
+        format: 'otf',
+      },
+    ]);
+    const cuts = await new SystemFont(e.ctx).typographicFamilyCuts('Nacelle');
+    expect(cuts.map((cut) => cut.path)).toEqual(['/fonts/Nacelle-SemiBold.otf']);
+    expect(await new SystemFont(e.ctx).typographicFamilyCuts('Nacelle', 'Italic')).toEqual([]);
+  });
+
+  it('siblingFamilyCuts joins weight instances through their own families', async () => {
+    const entries = [
+      {
+        path: '/fonts/Noto Sans Light-Regular.ttf',
+        family_name: 'Noto Sans Light',
+        preferred_family_name: 'Noto Sans',
+        preferred_subfamily_name: 'Light',
+        type: 'Regular',
+      },
+      {
+        path: '/fonts/Noto Sans Condensed Light-Regular.ttf',
+        family_name: 'Noto Sans Condensed Light',
+        preferred_family_name: 'Noto Sans',
+        preferred_subfamily_name: 'Condensed Light',
+        type: 'Regular',
+      },
+    ];
+    const e = await cutsEnv(entries);
+    const systemFont = new SystemFont(e.ctx);
+
+    expect((await systemFont.siblingFamilyCuts('Noto Sans Condensed')).map((c) => c.path)).toEqual([
+      '/fonts/Noto Sans Condensed Light-Regular.ttf',
+    ]);
+    expect((await systemFont.siblingFamilyCuts('Noto Sans')).map((c) => c.path)).toEqual([
+      '/fonts/Noto Sans Light-Regular.ttf',
+    ]);
+    expect(await systemFont.siblingFamilyCuts('Noto Sans', 'Italic')).toEqual([]);
   });
 });

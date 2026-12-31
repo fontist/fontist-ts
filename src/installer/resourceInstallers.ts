@@ -13,6 +13,7 @@ import {
 } from '../system/systemUtils.js';
 import { Archive } from '../extract/archive.js';
 import { Downloader } from '../download/downloader.js';
+import { safeFilenameTruncate } from '../util/safeFilename.js';
 
 export interface ResourceInstallOptions {
   noProgress?: boolean;
@@ -73,8 +74,9 @@ export class ArchiveResourceInstaller extends ResourceInstaller {
  * source filename and downloaded individually (no archives involved). */
 export class GoogleResourceInstaller extends ResourceInstaller {
   async files(sourceNames: string[], onFile: (filePath: string) => Promise<void>): Promise<void> {
+    const wanted = sourceNames.map((name) => safeFilenameTruncate(name));
     const urls = this.resource.files.filter((url) =>
-      sourceNames.includes(path.basename(url)),
+      wanted.includes(safeFilenameTruncate(path.basename(url))),
     );
     for (const url of urls) {
       this.ctx.ui.say(`Downloading from ${url}`);

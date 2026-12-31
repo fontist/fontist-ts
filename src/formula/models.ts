@@ -20,6 +20,7 @@ export class FontStyle extends SerializableModel {
   declare variableFont: boolean | null;
   declare variableAxes: string[];
   declare sourceResource: string | null;
+  declare weight: number | null;
 
   static override define(d: ModelDefinition) {
     d.attribute('familyName', 'string');
@@ -40,6 +41,7 @@ export class FontStyle extends SerializableModel {
     d.attribute('variableFont', 'boolean');
     d.attribute('variableAxes', 'string', { collection: true, default: () => [] });
     d.attribute('sourceResource', 'string');
+    d.attribute('weight', 'integer');
 
     d.mapping('familyName');
     d.mapping('type');
@@ -59,6 +61,7 @@ export class FontStyle extends SerializableModel {
     d.mapping('variableFont');
     d.mapping('variableAxes');
     d.mapping('sourceResource');
+    d.mapping('weight');
   }
 
   isVariableFont(): boolean {

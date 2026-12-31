@@ -120,6 +120,15 @@ export class SfntFont {
     return this.table('fvar') !== null;
   }
 
+  /** OS/2.usWeightClass (uint16 at offset 4 of the OS/2 table), or null
+   * when the face has no usable OS/2 table. */
+  weightClass(): number | null {
+    const os2 = this.table('OS/2');
+    if (!os2 || os2.length < 6) return null;
+    const view = new DataView(os2.buffer, os2.byteOffset, os2.byteLength);
+    return view.getUint16(4);
+  }
+
   variableAxes(): VariableAxis[] {
     if (this.axes) return this.axes;
     this.axes = [];

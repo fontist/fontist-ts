@@ -247,6 +247,7 @@ export abstract class BaseFontCollectionIndex {
           type: face.subfamilyName ?? '',
           preferred_family_name: face.preferredFamilyName,
           preferred_subfamily_name: face.preferredSubfamilyName,
+          collection_index: face.collectionIndex,
           file_size: size,
           file_mtime: mtimeMs,
           format: face.format,
