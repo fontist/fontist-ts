@@ -408,7 +408,7 @@
     "fontist/import/google/metadata_adapter_spec.rb": {
       "status": "mirrored",
       "ts": "spec/mirror/import_google_metadata_adapter_spec.ts",
-      "note": "METADATA.pb textproto → Metadata: fields, fonts, subsets, axes, source, registry overrides, languages"
+      "note": "METADATA.pb textproto \u2192 Metadata: fields, fonts, subsets, axes, source, registry overrides, languages"
     },
     "fontist/import/google/models/axis_spec.rb": {
       "status": "mirrored",
@@ -453,7 +453,7 @@
     "fontist/import/v4_to_v5_migrator_spec.rb": {
       "status": "mirrored",
       "ts": "spec/mirror/import_v4_to_v5_migrator_spec.ts",
-      "note": "v4→v5 migration: schema_version, format detection, variable axes, summaries, dry run, output mapping"
+      "note": "v4\u2192v5 migration: schema_version, format detection, variable axes, summaries, dry run, output mapping"
     },
     "fontist/import/windows_spec.rb": {
       "status": "mirrored",
@@ -501,8 +501,9 @@
       "note": "Ruby Css stylesheet resolution (CSS subsystem not in TS)"
     },
     "fontist/css_styles_spec.rb": {
-      "status": "not-ported",
-      "note": "Ruby Css::Styles model (CSS subsystem not in TS)"
+      "status": "partial",
+      "ts": "spec/mirror/css_styles_spec.ts",
+      "note": "fixed style-name table + dedup upright-first faces (TS has no native tier; table is the reference)"
     },
     "fontist/font_file_web_formats_spec.rb": {
       "status": "not-ported",
@@ -565,8 +566,9 @@
       "note": "Ruby JSON compatibility layer"
     },
     "fontist/manifest_locate_selection_spec.rb": {
-      "status": "not-ported",
-      "note": "Ruby manifest font locate selection"
+      "status": "mirrored",
+      "ts": "spec/mirror/manifest_locate_selection_spec.ts",
+      "note": "static/variable selection, named-instance labels, collection faces, all_variants, style labels"
     },
     "fontist/native_index_parity_spec.rb": {
       "status": "not-ported",
@@ -610,8 +612,9 @@
       "note": "Ruby variable font index entries"
     },
     "fontist/weights_spec.rb": {
-      "status": "not-ported",
-      "note": "Ruby Weights model"
+      "status": "mirrored",
+      "ts": "spec/mirror/weights_spec.ts",
+      "note": "canonical_for, pure_weight_name?, file_weight (OS/2 incl. collection faces), resolve"
     },
     "fontist/yaml_backend_spec.rb": {
       "status": "not-ported",
@@ -620,6 +623,23 @@
     "performance/scan_path_perf_spec.rb": {
       "status": "not-ported",
       "note": "Ruby scan path performance benchmark"
+    },
+    "fontist/native_results_spec.rb": {
+      "status": "not-ported",
+      "note": "Rust extension (fontist-rs) result types; the TS port computes declared weights and formula indexes in-process (covered by weights_spec and the corpus conformance run)"
+    },
+    "fontist/ractor_state_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Ractor boot/worker state split; the TS port is single-threaded with injectable contexts"
+    },
+    "fontist/utils/cache_index_spec.rb": {
+      "status": "partial",
+      "ts": "spec/mirror/cache_index_spec.ts",
+      "note": "URL->path map persistence; TS cache has no delete/rename API"
+    },
+    "fontist/utils/omnizip_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby omnizip gem wrapper; the TS port has its own zip/tar extractors and system 7z fallback"
     }
   }
 }

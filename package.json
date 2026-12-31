@@ -1,6 +1,6 @@
 {
   "name": "@fontist/fontist",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Install openly-licensed fonts. TypeScript port of the Fontist gem, driven by fontist formulas.",
   "license": "BSD-2-Clause",
   "type": "module",
@@ -11,8 +11,24 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./engine": {
+      "browser": {
+        "types": "./dist/engine/browser.d.ts",
+        "default": "./dist/engine/browser.js"
+      },
+      "types": "./dist/engine/node.d.ts",
+      "default": "./dist/engine/node.js"
     },
     "./cli": "./dist/cli/cli.js"
   },
@@ -20,7 +36,8 @@
     "fontist": "./dist/cli/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "vendor"
   ],
   "repository": {
     "type": "git",
@@ -44,9 +61,12 @@
     "lint": "eslint src spec",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepublishOnly": "npm run lint && npm run typecheck && npm run build && npm test",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm run build && npm run check:browser && npm test",
     "mirror:check": "node scripts/check-spec-mirror.mjs",
-    "test:ci": "npm run mirror:check && npm test"
+    "test:ci": "npm run mirror:check && npm run check:browser && npm test",
+    "check:browser": "node scripts/check-browser-entry.mjs",
+    "refresh-wasm": "bash scripts/refresh-wasm.sh",
+    "corpus:fetch": "node scripts/corpus-fetch.mjs"
   },
   "dependencies": {
     "commander": "^12.1.0",

@@ -28,7 +28,9 @@ export class FormatMatcher {
     if (this.spec.format && resource.format && resource.format !== this.spec.format) {
       return false;
     }
-    if (this.spec.variableRequested()) {
+    if (this.spec.staticRequested()) {
+      if (resource.isVariableFont()) return false;
+    } else if (this.spec.variableRequested()) {
       if (!resource.isVariableFont()) return false;
       if (this.spec.axes().length > 0 && !this.axesMatch(resource.variableAxes)) return false;
     }
@@ -39,12 +41,13 @@ export class FormatMatcher {
     if (!this.spec.hasConstraints()) return true;
     if (
       this.spec.format &&
-      style.formats.length > 0 &&
-      !style.formats.includes(this.spec.format)
+      !(style.formats ?? []).includes(this.spec.format)
     ) {
       return false;
     }
-    if (this.spec.variableRequested()) {
+    if (this.spec.staticRequested()) {
+      if (style.isVariableFont()) return false;
+    } else if (this.spec.variableRequested()) {
       if (!style.isVariableFont()) return false;
       if (this.spec.axes().length > 0 && !this.axesMatch(style.variableAxes)) return false;
     }
@@ -58,7 +61,9 @@ export class FormatMatcher {
   }): boolean {
     if (!this.spec.hasConstraints()) return true;
     if (this.spec.format && font.format !== this.spec.format) return false;
-    if (this.spec.variableRequested()) {
+    if (this.spec.staticRequested()) {
+      if (font.isVariable) return false;
+    } else if (this.spec.variableRequested()) {
       if (!font.isVariable) return false;
       if (this.spec.axes().length > 0 && !this.axesMatch(font.variableAxes)) return false;
     }
@@ -73,10 +78,10 @@ export class FormatMatcher {
     return styles.filter((s) => this.matchesStyle(s));
   }
 
-  /** Preference order: exact format → preferred format → variable → first. */
+  /** Preference order: exact format → preferred format → static (unless a
+   * variable request) → variable → first (Ruby select_preferred_resource). */
   selectPreferredResource(resources: Resource[]): Resource | null {
     if (resources.length === 0) return null;
-    if (!this.spec.hasConstraints()) return resources[0]!;
     const exact = this.spec.format
       ? resources.find((r) => r.format === this.spec.format)
       : undefined;
@@ -85,8 +90,14 @@ export class FormatMatcher {
       ? resources.find((r) => r.format === this.spec.preferFormat)
       : undefined;
     if (preferred) return preferred;
-    if (this.spec.preferVariable) {
-      const variable = resources.find((r) => r.isVariableFont());
+    const staticResource = resources.find((r) => !r.isVariableFont());
+    if (staticResource && !this.spec.variableRequested()) return staticResource;
+    if (this.spec.variableRequested()) {
+      const variable = resources.find(
+        (r) =>
+          r.isVariableFont() &&
+          (this.spec.axes().length === 0 || this.axesMatch(r.variableAxes)),
+      );
       if (variable) return variable;
     }
     return resources[0]!;

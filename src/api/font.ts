@@ -7,7 +7,7 @@ import {
   UnsupportedFontError,
 } from '../errors/errors.js';
 import { DownloadCache } from '../download/downloadCache.js';
-import type { FormatSpec } from '../formula/formatSpec.js';
+import { FormatSpec, type FormatSpecFromOptions } from '../formula/formatSpec.js';
 import type { Formula } from '../formula/formula.js';
 import { FormulaPicker } from '../formula/formulaPicker.js';
 import { FormulaRepository } from '../formula/formulaRepository.js';
@@ -20,13 +20,21 @@ import {
 } from '../locations/installLocation.js';
 import { FontInstaller } from '../installer/fontInstaller.js';
 import { Fontconfig } from '../fontconfig/fontconfig.js';
-import { SystemFont } from '../system/systemFont.js';
+import { SystemFont, type FoundStyle } from '../system/systemFont.js';
 import { FontPath } from '../fonts/fontPath.js';
 import type { FontModel } from '../formula/models.js';
 import { defaultUserFontPath } from '../system/fontDirs.js';
 import { FormulaSuggestion } from '../formula/formulaSuggestion.js';
 import { ensureFormulasAvailable } from '../repo/formulasRepo.js';
 import { mkdirp } from '../util/fsx.js';
+import { fileWeight } from '../formula/fileWeight.js';
+import {
+  DeclaredWeights,
+  canonicalFor,
+  resolveWeight,
+  type LocatedCut,
+} from '../formula/weights.js';
+import { styleLabel, weightFoldedIntoFamily } from '../formula/manifestSelection.js';
 
 export interface FontOptions {
   name?: string | null;
@@ -43,6 +51,21 @@ export interface FontOptions {
   location?: InstallLocationType | null;
   formatSpec?: FormatSpec | null;
   interactive?: boolean;
+  format?: string | null;
+  variableAxes?: string | string[] | null;
+  preferVariable?: boolean | null;
+  variable?: boolean | null;
+  static?: boolean | null;
+  both?: boolean | null;
+  preferFormat?: string | null;
+  transcodePath?: string | null;
+  keepOriginal?: boolean | null;
+  collectionIndex?: number | null;
+  subsetUnicodes?: string | null;
+  subsetText?: string | null;
+  instance?: string | null;
+  weights?: number[] | null;
+  fallbackToOriginal?: boolean | null;
 }
 
 /** The high-level font facade: find / install / uninstall / status / list. */
@@ -111,6 +134,16 @@ export class Font {
     return new Font(ctx, { name }).doList();
   }
 
+  /** Numeric weight resolution for an installed family
+   * (fontist/fontist#575). Returns one entry per located style:
+   * `{family, style, path, weight}` where weight resolves as declared formula
+   * `weight:` (Layer 2), then the file's OS/2.usWeightClass (Tier 1), then
+   * the canonical CSS name mapping (Tier 2), then null. Entries whose weight
+   * cannot be established are omitted. */
+  static async weightsFor(familyName: string, ctx: FontistContext): Promise<LocatedCut[]> {
+    return new Font(ctx, { name: familyName }).doWeightsFor();
+  }
+
   /** All fonts declared by platform-supported formulas
    * (Ruby `all_formulas.map(&:fonts).flatten`). */
   static async all(ctx: FontistContext): Promise<FontModel[]> {
@@ -152,7 +185,7 @@ export class Font {
     await mkdirp(this.ctx.paths.fontsPath());
 
     if (!this.options.force) {
-      const systemPaths = await this.findSystemFont(name);
+      const systemPaths = await this.findInstallableFont(name);
       if (systemPaths) return systemPaths;
     }
 
@@ -170,7 +203,7 @@ export class Font {
       version: this.options.version ?? null,
       smallest: this.options.smallest ?? false,
       newest: this.options.newest ?? false,
-      formatSpec: this.options.formatSpec ?? null,
+      formatSpec: this.formatSpec(),
       resourcesCached: (formula) => cache.allFetched(formula.resources.flatMap((r) => r.urls)),
     });
     const chosen = await picker.call(downloadable);
@@ -227,7 +260,7 @@ export class Font {
       fontName,
       noProgress: this.options.noProgress ?? false,
       location: this.options.location ?? null,
-      formatSpec: this.options.formatSpec ?? null,
+      formatSpec: this.formatSpec(),
       confirmation,
     });
     await this.warnPermissions(installer.getLocation());
@@ -386,11 +419,129 @@ export class Font {
       this.ctx.ui.say(`Font "${name}" not found locally.`);
       return null;
     }
+    await this.printPaths(paths);
+    return paths;
+  }
+
+  /** Install-time lookup under the static default: a variable font on disk
+   * does not satisfy a plain request when the formula offers static files
+   * (fontist/fontist#556), and a missing requested weight must reach the
+   * installer so it can be instanced (fontist/fontist#591). */
+  private async findInstallableFont(name: string): Promise<string[] | null> {
+    const paths = await this.systemFont.find(name);
+    if (!paths) {
+      this.ctx.ui.say(`Font "${name}" not found locally.`);
+      return null;
+    }
+    if (await this.staticVariantShadowedLocally(name)) return null;
+    if (await this.weightMissingLocally(name)) return null;
+    await this.printPaths(paths);
+    return paths;
+  }
+
+  private async printPaths(paths: string[]): Promise<void> {
     this.ctx.ui.say('Fonts found at:');
     for (const fontPath of paths) {
       this.ctx.ui.say(await new FontPath(fontPath, this.ctx).toString());
     }
-    return paths;
+  }
+
+  private formatSpec(): FormatSpec {
+    return this.options.formatSpec ?? FormatSpec.fromOptions(this.options as FormatSpecFromOptions);
+  }
+
+  private async staticVariantShadowedLocally(name: string): Promise<boolean> {
+    const spec = this.formatSpec();
+    if (spec.variableRequested() || spec.allVariants) return false;
+    const located = await this.systemFont.findStyles(name);
+    if (!located || located.length === 0) return false;
+    if (!located.some((entry) => entry.variableFont)) return false;
+    if (located.some((entry) => !entry.variableFont)) return false;
+    return this.formulaOffersStaticVariant(name);
+  }
+
+  private async weightMissingLocally(name: string): Promise<boolean> {
+    const requested = this.formatSpec().weights;
+    if (requested.length === 0) return false;
+    const cuts = await this.weightsForName(name);
+    return requested.some((weight) => !cuts.some((cut) => cut.weight === weight));
+  }
+
+  private async formulaOffersStaticVariant(name: string): Promise<boolean> {
+    try {
+      const formulas = await this.repository.findFormulasForFont(name);
+      return formulas.some((formula) =>
+        formula.allStyles().some((style) => !style.isVariableFont()),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  // ── weights ─────────────────────────────────────────────────────────────
+
+  private async doWeightsFor(): Promise<LocatedCut[]> {
+    const name = this.options.name ?? '';
+    return this.weightsForName(name);
+  }
+
+  /** A family's cuts come from three lookups: the family's own index
+   * entries, the cuts whose typographic family is the requested one, and
+   * the weight instances a width-combined family carries under its own
+   * RIBBI families (fontist/fontist#607). */
+  private async weightsForName(name: string): Promise<LocatedCut[]> {
+    const entries = [
+      ...((await this.systemFont.findStyles(name)) ?? []),
+      ...(await this.systemFont.typographicFamilyCuts(name)),
+      ...(await this.systemFont.siblingFamilyCuts(name)),
+    ];
+    const byFace = new Map<string, FoundStyle>();
+    for (const entry of entries) {
+      const key = `${entry.path}\u0000${entry.collectionIndex ?? ''}`;
+      if (!byFace.has(key)) byFace.set(key, entry);
+    }
+    const declared = await this.declaredWeights(name);
+    const cuts: LocatedCut[] = [];
+    for (const entry of byFace.values()) {
+      if (entry.variableFont) continue;
+      const weight = await this.entryWeight(entry, declared);
+      if (weight === null) continue;
+      cuts.push({
+        family: entry.familyName ?? '',
+        style: styleLabel(entry),
+        path: entry.path,
+        weight,
+      });
+    }
+    return cuts;
+  }
+
+  /** A folded cut reports the weight its file carries; a plain style
+   * resolves through the declaration layer first (fontist/fontist#575). */
+  private async entryWeight(
+    entry: FoundStyle,
+    declared: DeclaredWeights,
+  ): Promise<number | null> {
+    if (weightFoldedIntoFamily(entry)) {
+      return (
+        (await fileWeight(entry.path, entry.collectionIndex)) ??
+        canonicalFor(styleLabel(entry))
+      );
+    }
+    return resolveWeight(
+      entry.subfamily,
+      declared.for(entry.familyName, entry.subfamily),
+      await fileWeight(entry.path, entry.collectionIndex),
+    );
+  }
+
+  /** Declarations from the formula reachable at key or name, keyed by
+   * `[family_name, type]` so a named-instance family's weight never answers
+   * for the base family (fontist/formulas#327). */
+  private async declaredWeights(name: string): Promise<DeclaredWeights> {
+    const formula = await this.repository.findByKeyOrName(name);
+    if (!formula) return new DeclaredWeights();
+    return DeclaredWeights.fromStyles(formula.allFonts().flatMap((font) => font.styles));
   }
 
   private async formulasFor(name: string, all = false): Promise<Formula[]> {

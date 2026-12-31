@@ -5,6 +5,7 @@ import * as yaml from 'yaml';
 import { createContext, type FontistContext } from '../../src/context.js';
 import { FontistPaths } from '../../src/paths.js';
 import { UI } from '../../src/ui/ui.js';
+import { canonicalFor } from '../../src/formula/weights.js';
 
 export interface CapturedUi extends UI {
   lines: string[];
@@ -74,6 +75,7 @@ interface FaceNames {
   vendorUrl?: string;
   licenseDescription?: string;
   licenseUrl?: string;
+  weight?: number;
 }
 
 function utf16be(value: string): Buffer {
@@ -144,10 +146,23 @@ function buildFvarTable(axes: { tag: string }[]): Buffer {
   return Buffer.concat([header, ...axisRecords]);
 }
 
+function buildOs2Table(names: FaceNames): Buffer {
+  const weight =
+    names.weight ??
+    canonicalFor(names.subfamily ?? names.preferredSubfamily ?? 'Regular') ??
+    400;
+  const os2 = Buffer.alloc(8);
+  os2.writeUInt16BE(0, 0); // version
+  os2.writeInt16BE(0, 2); // xAvgCharWidth
+  os2.writeUInt16BE(weight, 4); // usWeightClass
+  os2.writeUInt16BE(5, 6); // usWidthClass (medium)
+  return os2;
+}
+
 function buildSfnt(versionTag: 'ttf' | 'otf', names: FaceNames, axes: { tag: string }[] = []): Buffer {
   const tables: { tag: string; data: Buffer }[] = [{ tag: 'name', data: buildNameTable(names) }];
   if (axes.length > 0) tables.push({ tag: 'fvar', data: buildFvarTable(axes) });
-  tables.push({ tag: 'OS/2', data: Buffer.alloc(4) });
+  tables.push({ tag: 'OS/2', data: buildOs2Table(names) });
   tables.sort((a, b) => (a.tag < b.tag ? -1 : 1));
   const numTables = tables.length;
   const header = Buffer.alloc(12);
@@ -323,4 +338,63 @@ export function makeDfont(faces: FaceNames[]): Buffer {
 
   const padding = Buffer.alloc(256 - 16);
   return Buffer.concat([header, padding, dataSection, map]);
+}
+
+/** Writes an installed-font index file for one scope with a fresh scan time
+ * so lookups read the entries without scanning the machine's font dirs. */
+export interface InstalledIndexEntry {
+  path: string;
+  full_name?: string | null;
+  family_name: string;
+  type: string;
+  preferred_family_name?: string | null;
+  preferred_subfamily_name?: string | null;
+  collection_index?: number | null;
+  format?: string | null;
+  variable_font?: boolean;
+  variable_axes?: string[];
+}
+
+export async function writeInstalledIndex(
+  env: TestEnv,
+  scope: 'fontist' | 'user' | 'system',
+  entries: InstalledIndexEntry[],
+): Promise<void> {
+  const indexPath =
+    scope === 'fontist'
+      ? env.ctx.paths.fontistIndexPath()
+      : scope === 'user'
+        ? env.ctx.paths.userIndexPath()
+        : env.ctx.paths.systemIndexPath();
+  await fsp.mkdir(path.dirname(indexPath), { recursive: true });
+  const fonts = entries.map((entry) => ({
+    path: entry.path,
+    full_name: entry.full_name ?? entry.family_name,
+    family_name: entry.family_name,
+    type: entry.type,
+    preferred_family_name: entry.preferred_family_name ?? null,
+    preferred_subfamily_name: entry.preferred_subfamily_name ?? null,
+    collection_index: entry.collection_index ?? null,
+    file_size: 1,
+    file_mtime: 1,
+    format: entry.format ?? 'ttf',
+    variable_font: entry.variable_font ?? false,
+    variable_axes: entry.variable_axes ?? [],
+  }));
+  await fsp.writeFile(
+    indexPath,
+    yaml.stringify({ last_scan_time: Date.now(), directory_mtimes: [], fonts }, { lineWidth: 0 }),
+  );
+}
+
+/** Writes a synthetic font file under the environment and returns its path. */
+export async function writeFontFixture(
+  env: TestEnv,
+  relativePath: string,
+  bytes: Buffer,
+): Promise<string> {
+  const target = path.join(env.home, relativePath);
+  await fsp.mkdir(path.dirname(target), { recursive: true });
+  await fsp.writeFile(target, bytes);
+  return target;
 }

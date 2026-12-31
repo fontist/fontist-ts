@@ -81,9 +81,65 @@ const manifest = await Manifest.fromFile('./fonts.yml');
 const located = await manifest.locate(ctx, { locations: true });
 await manifest.install(ctx, { confirmation: 'yes' });
 
+// Numeric weights per installed family (one cut per located style)
+const cuts = await Font.weightsFor('Source Sans 3', ctx);
+// => [{ family, style, path, weight }, ...]
+
+// A weights request installs/instances the requested static cuts
+await Font.install('Source Sans 3', ctx, {
+  confirmation: 'yes',
+  weights: [400, 600, 700, 800],
+});
+
 // Uninstall
 await Font.uninstall('Overpass', ctx);
 ```
+
+Manifest entries may carry the format/variant options next to `styles`:
+
+```yaml
+Source Sans 3:
+  styles: [Regular]
+  weights: [400, 600]
+  format: ttf
+Work Sans:
+  variable: true          # or: all_variants: true / (default: static when offered)
+```
+
+A weights request is satisfied by the formula's named-instance families and
+width-combined siblings first; a weight no static file carries is instanced
+from the family's variable font through the vendored fontisan engine. A weight
+the family cannot reach warns instead of raising. A plain locate returns one
+static cut per style and weight, fontist-managed first, and no variable file
+where a static of the same label exists (fontist/fontist#591, #601, #607).
+
+### Browser entry
+
+The package ships a browser entry for the portable subset (no Node built-ins):
+formula/style models, `FormatSpec`/`FormatMatcher`, weights resolution, the
+manifest locate-selection kernel, the CSS face table, and the vendored
+fontisan wasm engine.
+
+```ts
+import { loadFontisan, FormatSpec, canonicalFor } from '@fontist/fontist/browser';
+
+const engine = await loadFontisan();           // verifies vendor/fontisan.wasm sha256
+const rows = engine.read(fontBytes, { metadata: true });
+const cut = engine.instance(variableFontBytes, { wght: 600 });
+```
+
+The package root also resolves to the browser entry under the `browser` export
+condition; Node consumers keep the full API (filesystem, downloads, CLI).
+
+### WASM engine artifact
+
+`vendor/fontisan.wasm` is the wasm32 build of `fontisan-ffi` from
+`fontist/fontisan-rs` at the rev in `ENGINE_REV`; provenance is in
+`vendor/BUILT_FROM.json` and the sha256 is compiled into
+`src/engine/integrity.ts`, checked at load (a tampered or stale artifact
+throws `IntegrityError`). `npm run refresh-wasm` rebuilds it at the pinned rev
+and rewrites the provenance and checksum. The same engine performs weights
+instancing during Node installs.
 
 Everything is context-injectable (`createContext({ paths, ui, config,
 platform })`), so library embedders can redirect where Fontist reads and
@@ -124,14 +180,31 @@ against fontTools).
 
 ```bash
 npm install
-npm run build       # tsc -> dist/
-npm test            # vitest
-npm run lint        # eslint
-npm run typecheck   # tsc --noEmit
+npm run build         # tsc -> dist/
+npm test              # vitest
+npm run lint          # eslint
+npm run typecheck     # tsc --noEmit
+npm run check:browser # no Node built-ins in the built browser entry
+npm run mirror:check  # Ruby spec mirror registry check
 ```
 
 Tests are fully hermetic: synthetic font binaries, in-memory zips, local HTTP
 and git servers — no network, no writes to `~/.fontist`.
+
+### Formula corpus conformance
+
+The Ruby gem is the arbiter. `scripts/generate-corpus-goldens.rb` generates
+`spec/fixtures/corpus-goldens.json.gz` from the Ruby tier over the
+`fontist/formulas` v5 corpus pinned in `FORMULAS_REV` (declared weights, CSS
+faces, and the default-family/preferred-family/filename indexes).
+`spec/corpusConformance.spec.ts` runs the TypeScript port over the same corpus
+and requires identical decisions. CI fetches the pinned corpus
+(`node scripts/corpus-fetch.mjs`, cached by `FORMULAS_REV`) and sets
+`FONTIST_REQUIRE_CORPUS=1` so a missing corpus fails the job.
+
+The shared-kernel decision (issue #23) and the exact dependency needs on
+`fontist/fontist-rs` are recorded in
+[`docs/shared-kernel-decision.md`](docs/shared-kernel-decision.md).
 
 ## License
 

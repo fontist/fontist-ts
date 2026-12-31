@@ -5,12 +5,36 @@ import { FontistIndex, SystemIndex, UserIndex } from '../index/installed/collect
 import { scanFontPaths, scanFontTargets } from './pathScanning.js';
 import { systemFontScanTargets } from './systemFontsData.js';
 import { defaultUserFontPath } from './fontDirs.js';
+import { equalsIgnoreCase } from '../util/compare.js';
+import { pureWeightName } from '../formula/weights.js';
+import type { LocatedFontEntry } from '../formula/manifestSelection.js';
 
-export interface FoundStyle {
+export interface FoundStyle extends LocatedFontEntry {
   path: string;
   fullName: string | null;
   familyName: string | null;
   subfamily: string | null;
+  preferredFamilyName: string | null;
+  preferredSubfamilyName: string | null;
+  format: string | null;
+  variableFont: boolean;
+  variableAxes: string[];
+  collectionIndex: number | null;
+}
+
+function toFoundStyle(entry: SystemIndexFont): FoundStyle {
+  return {
+    path: entry.path,
+    fullName: entry.fullName,
+    familyName: entry.familyName,
+    subfamily: entry.subfamily,
+    preferredFamilyName: entry.preferredFamilyName,
+    preferredSubfamilyName: entry.preferredSubfamilyName,
+    format: entry.format,
+    variableFont: entry.isVariable,
+    variableAxes: entry.variableAxes,
+    collectionIndex: entry.collectionIndex,
+  };
 }
 
 interface IndexSet {
@@ -53,22 +77,76 @@ export class SystemFont {
       if (cached) return cached;
     }
     const entries = await this.findEntries(name, style, formatMatcher);
-    const byPath = new Map<string, FoundStyle>();
+    const byFace = new Map<string, FoundStyle>();
     for (const entry of entries) {
-      if (!byPath.has(entry.path)) {
-        byPath.set(entry.path, {
-          path: entry.path,
-          fullName: entry.fullName,
-          familyName: entry.familyName,
-          subfamily: entry.subfamily,
-        });
+      // Every face of a font collection shares the path but carries its own
+      // weight (metanorma/metanorma-pdfa#134), so identity is path + face.
+      const key = `${entry.path}\u0000${entry.collectionIndex ?? ''}`;
+      if (!byFace.has(key)) {
+        byFace.set(key, toFoundStyle(entry));
       }
     }
-    const results = Array.from(byPath.values());
+    const results = Array.from(byFace.values());
     if (this.findStylesCacheEnabled) {
       this.findStylesCache?.set(cacheKey, results);
     }
     return results.length > 0 ? results : null;
+  }
+
+  /** Cuts whose typographic family (name ID 16) is the requested family.
+   * The v5 Google formulas declare each named instance as its own family
+   * ("Source Sans 3 SemiBold"), which the default family bucket does not
+   * reach; a locate request for the family wants them (fontist/fontist#591). */
+  async typographicFamilyCuts(font: string, style: string | null = null): Promise<FoundStyle[]> {
+    try {
+      const entries = await this.allIndexEntries();
+      return entries
+        .filter(
+          (entry) =>
+            equalsIgnoreCase(entry.preferredFamilyName, font) &&
+            (style === null || equalsIgnoreCase(entry.subfamily, style)),
+        )
+        .map(toFoundStyle);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Cuts whose RIBBI family extends the requested one by a pure weight
+   * name: a width-combined family's weight instances carry the width-less
+   * typographic family ("Noto Sans"), so a "Noto Sans Condensed" lookup
+   * reaches its Light cut only through the cut's own family ("Noto Sans
+   * Condensed Light") — the same shape the installer's named-instance
+   * selection matches (fontist/fontist#607). A suffix that names more than
+   * a weight ("Condensed Light") belongs to another family's tree and does
+   * not join the plain one. */
+  async siblingFamilyCuts(font: string, style: string | null = null): Promise<FoundStyle[]> {
+    try {
+      const prefix = `${font} `.toLowerCase();
+      const entries = await this.allIndexEntries();
+      return entries
+        .filter((entry) => {
+          const down = (entry.familyName ?? '').toLowerCase();
+          if (!down.startsWith(prefix)) return false;
+          const suffix = down.slice(prefix.length);
+          return (
+            pureWeightName(suffix) &&
+            (style === null || equalsIgnoreCase(entry.subfamily, style))
+          );
+        })
+        .map(toFoundStyle);
+    } catch {
+      return [];
+    }
+  }
+
+  private async allIndexEntries(): Promise<SystemIndexFont[]> {
+    const set = this.indexSet ?? (this.indexSet = this.buildIndexes(null));
+    const entries: SystemIndexFont[] = [];
+    for (const index of [set.fontist, set.user, set.system]) {
+      entries.push(...(await index.entries()));
+    }
+    return entries;
   }
 
   /** All font files visible to the system/user scopes. */

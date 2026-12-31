@@ -15,7 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The Ruby gem's spec suite is the mirror source for
-      # scripts/check-spec-mirror.mjs (expects it at ../fontist/spec).
+      # scripts/check-spec-mirror.mjs (expects it at ../fontist/spec), and
+      # spec/examples/fonts supplies the variable/static fixtures.
       - uses: actions/checkout@v4
         with:
           repository: fontist/fontist
@@ -29,5 +30,29 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      - name: Check the browser entry has no Node built-ins
+        run: npm run check:browser
       - run: npm run mirror:check
-      - run: npm test
+      - name: Cache the pinned formulas corpus
+        uses: actions/cache@v4
+        with:
+          path: .corpus/formulas
+          key: formulas-${{ hashFiles('FORMULAS_REV') }}
+      - name: Fetch the pinned formulas corpus
+        run: node scripts/corpus-fetch.mjs
+      - name: Test (corpus conformance required)
+        run: npm test
+        env:
+          FONTIST_REQUIRE_CORPUS: '1'
+
+  # The vendored wasm must still build from fontisan-rs at ENGINE_REV. Byte
+  # identity across toolchains is not asserted; the node job verifies the
+  # vendored artifact by its compiled-in checksum.
+  refresh-builds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: scripts/refresh-wasm.sh

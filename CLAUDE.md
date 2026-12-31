@@ -62,7 +62,16 @@ archives, matches extracted files to formula styles → copies into an **install
     font metadata (`SystemIndexFontCollection`) so lookups avoid re-parsing binaries.
 - `src/fonts/sfnt/` — dependency-free SFNT/TTC parsing: magic-byte format detection,
   `name` table (family/subfamily/full/postscript/preferred names, ids 1/2/4/6/16/17),
-  `fvar` (variable axes). `FontFile` is the facade over it.
+  `fvar` (variable axes), `OS/2` (`usWeightClass`). `FontFile` is the facade over it.
+- `src/formula/weights.ts`, `manifestSelection.ts`, `cssStyles.ts`, `formatSpec.ts` —
+  the pure selection kernels (numeric weights resolution, static/variable manifest cut
+  selection, CSS face table, static/variable/weights request contract). No IO and no Node
+  built-ins; the browser entry re-exports them and a future fontist-rs wasm kernel can
+  replace them (docs/shared-kernel-decision.md).
+- `src/engine/` + `vendor/fontisan.wasm` — the vendored fontisan engine (wasm32 ABI 2,
+  provenance in `vendor/BUILT_FROM.json`, checksum in `src/engine/integrity.ts`,
+  rebuild with `scripts/refresh-wasm.sh`). Node installs use it for weights instancing;
+  `src/browser.ts` is the browser entry (checked by `scripts/check-browser-entry.mjs`).
 - `src/extract/` — `ExtractorRegistry` keyed by detected archive format (OCP: add a format
   by registering an extractor, never by editing the pipeline). Zip and tar/gzip ship
   built-in; `Archive` performs recursive extraction of nested archives.
@@ -105,3 +114,5 @@ archives, matches extracted files to formula styles → copies into an **install
 - **NEVER stage with `git add -A`/`git add .`** — stage explicit file paths only.
 - **NEVER hand-roll serialization on models** — extend `src/serialization/` instead.
 - **NEVER delete source files** (data files, fixtures, embedded YAML resources included).
+- **The Ruby gem is the arbiter** — the corpus goldens in `spec/fixtures/corpus-goldens.json.gz`
+  are generated from it (`scripts/generate-corpus-goldens.rb` over the `FORMULAS_REV` corpus).
