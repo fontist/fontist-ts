@@ -21,7 +21,7 @@ import { FontStyle } from '../src/formula/models.js';
 import { SfntFont } from '../src/fonts/sfnt/sfntFont.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const examplesDir = path.join(root, 'fontist', 'spec', 'examples', 'fonts');
+const examplesDir = path.join(root, 'spec', 'fixtures', 'fonts');
 
 async function wasmBytes(): Promise<Uint8Array> {
   return new Uint8Array(await fsp.readFile(path.join(root, 'vendor', 'fontisan.wasm')));

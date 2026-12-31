@@ -21,7 +21,8 @@ import {
   type TestEnv,
 } from './helpers/index.js';
 
-const examplesDir = fileURLToPath(new URL('../fontist/spec/examples/fonts/', import.meta.url));
+// Fixtures: WorkSans-VF.ttf and overpass-regular.otf (SIL OFL 1.1).
+const examplesDir = fileURLToPath(new URL('./fixtures/fonts/', import.meta.url));
 let staticFont: Buffer;
 let variableFont: Buffer;
 let server: Server;
@@ -52,7 +53,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (server) {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 afterEach(async () => {
