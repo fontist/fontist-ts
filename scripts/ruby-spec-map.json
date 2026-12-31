@@ -644,6 +644,42 @@
     "fontist/autoloads_spec.rb": {
       "status": "not-ported",
       "note": "Ruby autoload graph check; the TS port uses static ESM imports (no autoloads)"
+    },
+    "fontist/archive_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby Fontist::Archive pack/install of redistributable archives; the TS port has extraction/download layers only"
+    },
+    "fontist/find_macos_addons_spec.rb": {
+      "status": "not-ported",
+      "note": "Ruby `find --macos-addons` discovery flag; the TS finder does not implement macOS add-on listing"
+    },
+    "fontist/formula_restrictions_spec.rb": {
+      "status": "not-ported",
+      "note": "OS/2 fsType embedding restrictions and formula/style restriction model; not ported (TS reads OS/2 usWeightClass only)"
+    },
+    "fontist/import/create_formula_headers_spec.rb": {
+      "status": "not-ported",
+      "note": "CreateFormula per-url authenticated headers; the TS CreateFormula has no headers option"
+    },
+    "fontist/import/create_formula_ttc_spec.rb": {
+      "status": "not-ported",
+      "note": "CreateFormula TTC/OTC font_collections output; the TS CreateFormula does not emit collection formulas"
+    },
+    "fontist/import/fontsquirrel_importer_spec.rb": {
+      "status": "not-ported",
+      "note": "Fontsquirrel importer; not ported to the TS import subsystem"
+    },
+    "fontist/import/lomt_importer_spec.rb": {
+      "status": "not-ported",
+      "note": "League of Moveable Type importer; not ported to the TS import subsystem"
+    },
+    "fontist/license_selection_spec.rb": {
+      "status": "not-ported",
+      "note": "license-based formula selection and license detail listing; not ported"
+    },
+    "fontist/relationships_spec.rb": {
+      "status": "not-ported",
+      "note": "formula font relationships, lookup API and fontconfig substitution aliases; not ported"
     }
   }
 }
