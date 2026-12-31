@@ -192,7 +192,8 @@ function installSpecOptions(command: Command): Command {
     .option('--instance <instance>', 'Install a static instance of a variable font (e.g. wght=300,wdth=90)')
     .option('--subset-unicodes <unicodes>', 'Keep only these codepoints (e.g. U+0020-007E,U+00E9)')
     .option('--subset-text <text>', 'Keep only the glyphs for these characters')
-    .option('--fallback-to-original', 'If conversion fails, install the original format instead');
+    .option('--fallback-to-original', 'If conversion fails, install the original format instead')
+    .option('--weights <weights>', 'Comma-separated static weights to request (e.g. 400,600)');
 }
 
 function formatSpecFrom(flags: CliFlags): FormatSpec | null {
