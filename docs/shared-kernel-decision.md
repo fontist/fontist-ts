@@ -71,7 +71,7 @@ kernel is mechanical:
   throws `IntegrityError`).
 - `scripts/refresh-wasm.sh` rebuilds the artifact from the pinned rev and
   rewrites `BUILT_FROM.json` and `integrity.ts`.
-- The npm package now ships a browser entry (`@fontist/fontist/browser`, and
+- The npm package now ships a browser entry (`fontist/browser`, and
   the `browser` condition of the package root) exporting the pure models,
   `FormatSpec`/`FormatMatcher`, weights and manifest selection, the CSS face
   table, and the wasm engine (`loadFontisan`/`Fontisan`) for metadata read,
@@ -87,7 +87,7 @@ kernel is mechanical:
   migration), `#601` (manifest locate static cut per style and weight) and
   `#607` (width-combined sibling families) are implemented in the TypeScript
   port and covered by mirror tests and the corpus conformance run in CI.
-- The `fontist-ts` npm package gains the browser entry and the vendored wasm
+- The `fontist` npm package gains the browser entry and the vendored wasm
   artifact; no product-kernel behaviour depends on an unpublished crate.
 - Revisit when fontist-rs ships the kernels and a wasm surface; the conformance
   goldens stay the arbiter across the swap.

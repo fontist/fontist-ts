@@ -1,4 +1,8 @@
-name: publish
+# Release workflow for the unscoped npm package `fontist` (repo
+# fontist/fontist-ts). Publishing uses npm Trusted Publishing (GitHub OIDC);
+# the package's Trusted Publisher on npmjs.com names this workflow file:
+# release.yml. Never push release tags manually.
+name: release
 
 on:
   push:
@@ -7,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to release (e.g. 1.1.0)'
+        description: 'Version to release (e.g. 1.1.2)'
         required: true
         type: string
 
@@ -34,7 +38,7 @@ jobs:
           if [ "$current" != "${{ inputs.version }}" ]; then
             npm version ${{ inputs.version }} --no-git-tag-version
           fi
-      - run: npm publish
+      - run: npm publish --access public
 
   github-release:
     needs: publish

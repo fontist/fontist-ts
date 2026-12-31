@@ -12,8 +12,8 @@ support).
 ## Install
 
 ```bash
-npm install @fontist/fontist   # library
-npx @fontist/fontist --help    # CLI without installing
+npm install fontist           # library
+npx fontist --help            # CLI without installing
 ```
 
 Requires Node >= 20.
@@ -63,7 +63,7 @@ SFX executables through a system 7-Zip binary (`7z`/`7zz`) when available.
 ## Library API
 
 ```ts
-import { Font, Manifest, createContext } from '@fontist/fontist';
+import { Font, Manifest, createContext } from 'fontist';
 
 const ctx = await createContext();
 
@@ -121,7 +121,7 @@ manifest locate-selection kernel, the CSS face table, and the vendored
 fontisan wasm engine.
 
 ```ts
-import { loadFontisan, FormatSpec, canonicalFor } from '@fontist/fontist/browser';
+import { loadFontisan, FormatSpec, canonicalFor } from 'fontist/browser';
 
 const engine = await loadFontisan();           // verifies vendor/fontisan.wasm sha256
 const rows = engine.read(fontBytes, { metadata: true });
