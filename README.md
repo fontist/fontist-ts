@@ -185,7 +185,7 @@ npm test              # vitest
 npm run lint          # eslint
 npm run typecheck     # tsc --noEmit
 npm run check:browser # no Node built-ins in the built browser entry
-npm run mirror:check  # Ruby spec mirror registry check
+npm run mirror:check  # Ruby spec mirror registry check (Ruby gem pinned by RUBY_REV)
 ```
 
 Tests are fully hermetic: synthetic font binaries, in-memory zips, local HTTP

@@ -20,10 +20,14 @@ jobs:
       # The Ruby gem's spec suite is the mirror source for
       # scripts/check-spec-mirror.mjs (expects it at ../fontist/spec), and
       # spec/examples/fonts supplies the variable/static fixtures.
+      - name: Read the pinned Ruby spec revision
+        id: ruby-rev
+        run: echo "rev=$(cat RUBY_REV)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: fontist/fontist
           path: fontist
+          ref: ${{ steps.ruby-rev.outputs.rev }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
