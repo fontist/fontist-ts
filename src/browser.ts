@@ -1,5 +1,5 @@
 /**
- * Browser entry point of the `fontist` npm package.
+ * Browser entry point of `@fontist/fontist`.
  *
  * The Node entry installs fonts (filesystem, git, archives, CLI); the browser
  * entry is the portable subset: formula/style models, format selection,
