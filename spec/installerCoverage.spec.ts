@@ -172,7 +172,7 @@ describe('CLI formula mode (-F)', () => {
 });
 
 describe('Manifest format filtering', () => {
-  it('locates matching formats and raises for unavailable ones', async () => {
+  it('locates installed cuts and marks a mismatched format spec unsatisfied', async () => {
     const e = await env();
     await writeSpecFormula(e);
     const fontBytes = makeTtf({ family: 'Spec Sans', subfamily: 'Regular', fullName: 'Spec Sans Regular' });
@@ -185,10 +185,15 @@ describe('Manifest format filtering', () => {
     const manifest = await Manifest.fromFile(manifestPath);
     const located = await manifest.locate(e.ctx, { locations: true });
     expect(located[0]!.styles).toHaveLength(1);
+    expect(await manifest.fonts[0]!.unsatisfiedBySpec(e.ctx)).toBe(false);
 
+    // Ruby locate selects cuts regardless of the format hint; the format spec
+    // is consulted for the install decision instead (fontist/fontist#601).
     await fsp.writeFile(manifestPath, 'Spec Sans:\n  format: woff2\n');
     const woff2Manifest = await Manifest.fromFile(manifestPath);
-    await expect(woff2Manifest.locate(e.ctx, { locations: true })).rejects.toThrow(/not installed/);
+    const locatedWoff2 = await woff2Manifest.locate(e.ctx, { locations: true });
+    expect(locatedWoff2[0]!.styles).toHaveLength(1);
+    expect(await woff2Manifest.fonts[0]!.unsatisfiedBySpec(e.ctx)).toBe(true);
   });
 });
 
