@@ -57,8 +57,11 @@ mechanical swap. That swap is issue #29:
   and `formatSpec.ts` delegate their decisions to the kernel while keeping
   their exported API; `Font.weightsFor`, `ManifestFont`'s locate
   (`stylePaths`/`groupPaths`/`toResponse`) and `FontInstaller`'s weights
-  request plan run the kernel ops. The browser entry (`@fontist/fontist/browser`)
-  re-exports the kernel-backed pure API; the Node entry adds the IO layers.
+  request plan run the kernel ops. `Formula.metadata()` /
+  `kernelFormulaMetadata` use the `FORMULA_METADATA` (op 27) kernel
+  projection for formula v6 metadata (fontist/formulas#364). The browser
+  entry (`@fontist/fontist/browser`) re-exports the kernel-backed pure API
+  plus the v6 metadata models; the Node entry adds the IO layers.
   The host reads OS/2 weights (`src/formula/fileWeight.ts`) only for the
   candidate faces the kernel's family lookups return.
 - **Conformance**: `scripts/generate-kernel-goldens.rb` regenerates

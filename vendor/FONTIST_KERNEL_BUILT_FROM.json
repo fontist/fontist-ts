@@ -1,10 +1,10 @@
 {
   "repository": "https://github.com/fontist/fontist-rs",
-  "kernel_rev": "fb2be79216d64b0b52aca723e5de74c2d3c7505e",
+  "kernel_rev": "630f439d20b9e5398dba2cc487c3ada5864e07af",
   "target": "wasm32-unknown-unknown",
   "package": "fontist",
   "features": ["wasm"],
   "rustc": "rustc 1.94.0 (4a4ef493e 2026-03-02)",
   "abi_version": 1,
-  "files": { "fontist-kernel.wasm": "ce62de316367eef5f00cdcb65304f56a11fc818c6b6d307ba06a5ae411f86f10" }
+  "files": { "fontist-kernel.wasm": "388e2e0e8bd7625c222d0ae71bbe6627d210f9cde86b84ece37ad65da966212a" }
 }

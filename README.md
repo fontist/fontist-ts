@@ -113,6 +113,31 @@ the family cannot reach warns instead of raising. A plain locate returns one
 static cut per style and weight, fontist-managed first, and no variable file
 where a static of the same label exists (fontist/fontist#591, #601, #607).
 
+### Formula v6 metadata
+
+Formula schema version 6 (`fontist/formulas#364`,
+`schema/formula-v6.schema.json`) adds optional per-style font metadata on
+top of v5. v6 is backward compatible with v5 selection — `Formula.isV5()`
+and `Formula.isV5Compatible()` are true for schema versions 5 and 6, and
+`Formula.isV6()` reports 6 — while v4/v5 formulas keep parsing unchanged.
+
+`FontStyle` carries the typed fields: `unicode` (`UnicodeCoverage`:
+`totalCodepoints`, CSS `ranges`, optional `blocks`/`scripts`),
+`opentypeFeatures`, `colorFormats`, fvar `axes` (`VariationAxis`:
+`tag`, `name`, `min`, `default`, `max`), `namedInstances`
+(`NamedInstance`: `name`, `postscriptName`, `coordinates`), `fsType`
+and `embedding`. `FontStyle.hasV6Metadata()` reports metadata presence.
+
+`Formula.metadata()` projects the public catalog contract as a
+`FormulaMetadata` model (`schemaVersion`, `v5Compatible`, `hasMetadata`,
+and the metadata-bearing styles in `allFonts` order; snake_case keys,
+absent/empty fields omitted; collection styles use the collection
+filename). The same projection is available from the shared kernel as
+`kernelFormulaMetadata(formula)` (`FORMULA_METADATA`, op 27), and
+`FontFinder` results include it under `metadata` when present. The v6
+models and metadata classes are exported from both the Node and browser
+entries.
+
 ### Browser entry
 
 The package ships a browser entry for the portable subset (no Node built-ins):
@@ -144,8 +169,9 @@ instancing during Node installs.
 ### WASM kernel artifact
 
 The shared product kernel — weights resolution, manifest locate, install
-planning, CSS faces and the format spec contract — is the Rust crate
-`fontist/fontist-rs`, built for wasm32 and vendored the same way:
+planning, CSS faces, the format spec contract and formula v6 metadata — is
+the Rust crate `fontist/fontist-rs`, built for wasm32 and vendored the same
+way:
 `vendor/fontist-kernel.wasm` (ABI 1) is built from the rev in `KERNEL_REV`,
 with provenance in `vendor/FONTIST_KERNEL_BUILT_FROM.json` and the sha256 in
 `src/kernel/integrity.ts`. The same bytes are embedded in the package
@@ -184,7 +210,7 @@ macOS supplementary (MobileAsset) fonts install into their
 
 ## Relationship to the Ruby gem
 
-The behavior, formula schema (v4/v5), file layout (`~/.fontist/versions/v5/...`)
+The behavior, formula schema (v4/v5/v6), file layout (`~/.fontist/versions/v5/...`)
 and CLI surface mirror the Ruby gem; both can share a `~/.fontist` directory.
 Remaining gaps are tracked in `TODO.impl/`: the full macOS MobileAsset catalog
 discovery used by the import tooling, and WOFF2 table transforms (the decoder
@@ -218,6 +244,9 @@ generates `spec/fixtures/kernel-goldens.json.gz` from the Ruby tier for the
 shared fontist-rs kernel decisions (`weights_for`, manifest locate, install
 planning, canonical weight tables); `spec/kernelConformance.spec.ts` runs the
 vendored kernel wasm over the same corpus and requires identical digests.
+`spec/formulaV6Metadata.spec.ts` compares the TypeScript model and the kernel
+`FORMULA_METADATA` op with the Ruby-tier metadata golden in
+`spec/fixtures/v6-formula-metadata.json` over the v4/v5/v6 fixtures.
 CI fetches the pinned corpus (`node scripts/corpus-fetch.mjs`, cached by
 `FORMULAS_REV`) and sets `FONTIST_REQUIRE_CORPUS=1` so a missing corpus fails
 the job.

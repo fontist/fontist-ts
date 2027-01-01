@@ -29,6 +29,11 @@ export {
   Resource,
   Extract,
   ExtractOptions,
+  UnicodeCoverage,
+  VariationAxis,
+  NamedInstance,
+  FormulaMetadataStyle,
+  FormulaMetadata,
 } from './formula/models.js';
 export {
   CANONICAL,

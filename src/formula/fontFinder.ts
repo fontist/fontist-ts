@@ -10,6 +10,7 @@ export interface FontMatchData {
   axes?: string[];
   format?: string | null;
   category?: string;
+  metadata?: Record<string, unknown> | null;
 }
 
 /** Result object for capability searches (Ruby FontMatch, `to_h` compacts). */
@@ -69,7 +70,12 @@ export class FontFinder {
         const resourceNames = formula.resources
           .map((resource) => resource.name)
           .filter((name): name is string => name !== null);
-        return new FontMatch({ name: formula.name, resources: resourceNames, category });
+        return new FontMatch({
+          name: formula.name,
+          resources: resourceNames,
+          category,
+          metadata: formulaMetadata(formula),
+        });
       });
   }
 
@@ -91,8 +97,16 @@ export class FontFinder {
       axes: resource.variableAxes,
       format: resource.format,
       category: detectCategoryFromName(formula.name),
+      metadata: formulaMetadata(formula),
     });
   }
+}
+
+/** The formula's public v6 metadata projection when it carries any
+ * metadata, else null (matches Ruby `FontMatch#to_h`). */
+function formulaMetadata(formula: Formula): Record<string, unknown> | null {
+  const metadata = formula.metadata();
+  return metadata.hasMetadata ? metadata.toYamlObject() : null;
 }
 
 function axesSupported(resource: Resource, requiredAxes: string[]): boolean {

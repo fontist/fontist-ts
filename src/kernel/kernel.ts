@@ -51,6 +51,7 @@ export const Op = {
   FORMAT_SPEC_NEEDS_TRANSCODE: 24,
   FORMAT_SPEC_INSTANCE_COORDINATES: 25,
   CANONICAL_WEIGHTS: 26,
+  FORMULA_METADATA: 27,
 } as const;
 
 /** A kernel operation failed (the message is the Rust-side error). */
