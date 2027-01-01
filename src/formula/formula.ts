@@ -13,7 +13,9 @@ import {
   Extract,
   FontCollection,
   FontModel,
-  Resource
+  FormulaMetadata,
+  FormulaMetadataStyle,
+  Resource,
 } from './models.js';
 import { type ModelDefinition, SerializableModel } from '../serialization/model.js';
 import type { FormatSpec } from './formatSpec.js';
@@ -57,7 +59,10 @@ export class Formula extends SerializableModel {
 
   static override define(d: ModelDefinition) {
     d.attribute('schemaVersion', 'integer', {
-      omitWhen: (instance) => (instance as Formula).schemaVersion !== 5,
+      omitWhen: (instance) => {
+        const version = (instance as Formula).schemaVersion;
+        return version !== 5 && version !== 6;
+      },
     });
     d.attribute('name', 'string');
     d.attribute('description', 'string');
@@ -110,11 +115,34 @@ export class Formula extends SerializableModel {
   }
 
   isV5(): boolean {
-    return this.schemaVersion === 5;
+    return this.schemaVersion === 5 || this.schemaVersion === 6;
+  }
+
+  isV6(): boolean {
+    return this.schemaVersion === 6;
+  }
+
+  isV5Compatible(): boolean {
+    return this.isV5();
   }
 
   effectiveSchemaVersion(): number {
     return this.schemaVersion ?? 4;
+  }
+
+  /** The public formula metadata projection (`Fontist::Formula#metadata`,
+   * fontist/formulas#364): schema flags plus the metadata-bearing styles in
+   * `allFonts` order, snake_case keys and empty/absent fields omitted. */
+  metadata(): FormulaMetadata {
+    const styles = this.allStyles()
+      .filter((style) => style.hasV6Metadata())
+      .map((style) => FormulaMetadataStyle.fromStyle(style));
+    const metadata = new FormulaMetadata();
+    metadata.schemaVersion = this.schemaVersion;
+    metadata.v5Compatible = this.isV5Compatible();
+    metadata.hasMetadata = styles.length > 0;
+    metadata.styles = styles;
+    return metadata;
   }
 
   key(): string {

@@ -35,7 +35,12 @@ export {
   FontCollection,
   FontModel,
   FontStyle,
+  FormulaMetadata,
+  FormulaMetadataStyle,
+  NamedInstance,
   Resource,
+  UnicodeCoverage,
+  VariationAxis,
 } from './formula/models.js';
 export {
   IMPORT_SOURCE_REGISTRY,

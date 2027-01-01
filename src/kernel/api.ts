@@ -132,9 +132,32 @@ export interface KernelFormulaStyle {
   source_resource?: string | null;
   full_name?: string | null;
   post_script_name?: string | null;
+  unicode?: {
+    total_codepoints: number;
+    ranges: string[];
+    blocks?: string[];
+    scripts?: string[];
+  } | null;
+  opentype_features?: string[];
+  color_formats?: string[];
+  axes?: {
+    tag: string;
+    name?: string;
+    min: number;
+    default: number;
+    max: number;
+  }[];
+  named_instances?: {
+    name: string;
+    postscript_name?: string;
+    coordinates: Record<string, number>;
+  }[];
+  fs_type?: number | null;
+  embedding?: string[];
 }
 
 export interface KernelFormula {
+  schema_version?: number | null;
   name?: string | null;
   fonts?: { name?: string; styles?: KernelFormulaStyle[] }[];
   font_collections?: {
@@ -149,6 +172,7 @@ export interface KernelFormula {
  * collection `filename`/`source_filename` substitution). */
 export function kernelFormulaFrom(formula: Formula): KernelFormula {
   return {
+    schema_version: formula.schemaVersion,
     name: formula.name ?? null,
     fonts: formula.allFonts().map((font) => ({
       name: font.name ?? '',
@@ -166,10 +190,84 @@ export function kernelFormulaFrom(formula: Formula): KernelFormula {
         source_resource: style.sourceResource ?? null,
         full_name: style.fullName ?? null,
         post_script_name: style.postScriptName ?? null,
+        unicode: style.unicode
+          ? {
+              total_codepoints: style.unicode.totalCodepoints ?? 0,
+              ranges: style.unicode.ranges ?? [],
+              ...(style.unicode.blocks?.length ? { blocks: style.unicode.blocks } : {}),
+              ...(style.unicode.scripts?.length ? { scripts: style.unicode.scripts } : {}),
+            }
+          : null,
+        opentype_features: style.opentypeFeatures ?? [],
+        color_formats: style.colorFormats ?? [],
+        axes: (style.axes ?? []).map((axis) => ({
+          tag: axis.tag ?? '',
+          ...(axis.name ? { name: axis.name } : {}),
+          min: axis.min ?? 0,
+          default: axis.default ?? 0,
+          max: axis.max ?? 0,
+        })),
+        named_instances: (style.namedInstances ?? []).map((instance) => ({
+          name: instance.name ?? '',
+          ...(instance.postscriptName ? { postscript_name: instance.postscriptName } : {}),
+          coordinates: instance.coordinates ?? {},
+        })),
+        fs_type: style.fsType ?? null,
+        embedding: style.embedding ?? [],
       })),
     })),
     font_collections: [],
   };
+}
+
+export interface KernelFormulaMetadataAxis {
+  tag: string;
+  name?: string;
+  min: number;
+  default: number;
+  max: number;
+}
+
+export interface KernelFormulaMetadataStyle {
+  family_name: string;
+  type: string;
+  font?: string;
+  formats?: string[];
+  variable_font?: boolean;
+  variable_axes?: string[];
+  weight?: number;
+  unicode?: {
+    total_codepoints: number;
+    ranges: string[];
+    blocks?: string[];
+    scripts?: string[];
+  };
+  opentype_features?: string[];
+  color_formats?: string[];
+  axes?: KernelFormulaMetadataAxis[];
+  named_instances?: {
+    name: string;
+    postscript_name?: string;
+    coordinates: Record<string, number>;
+  }[];
+  fs_type?: number;
+  embedding?: string[];
+}
+
+export interface KernelFormulaMetadata {
+  schema_version?: number;
+  v5_compatible: boolean;
+  has_metadata: boolean;
+  styles: KernelFormulaMetadataStyle[];
+}
+
+/** The v6 formula metadata projection decided by the kernel
+ * (`FORMULA_METADATA`, op 27), mirroring Ruby `Formula#metadata` and
+ * `fontist::Formula::metadata`. */
+export function kernelFormulaMetadata(formula: Formula): KernelFormulaMetadata {
+  return call<KernelFormulaMetadata>(Op.FORMULA_METADATA, {
+    formula: kernelFormulaFrom(formula),
+  });
 }
 
 export interface KernelFormatSpec {
