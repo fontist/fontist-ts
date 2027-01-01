@@ -11,6 +11,13 @@ export { Formula, FormulaCollection, keyFromPath, titleize } from './formula/for
 export { FormulaRepository, nameToKey } from './formula/formulaRepository.js';
 export { FormatSpec, parseVariableAxes, type FormatSpecOptions } from './formula/formatSpec.js';
 export {
+  KERNEL_REV,
+  KERNEL_WASM_SHA256,
+  KERNEL_ABI_VERSION,
+  KernelError,
+  KernelIntegrityError,
+} from './kernel/kernel.js';
+export {
   FormatMatcher,
   canConvert,
   DESKTOP_FORMATS,

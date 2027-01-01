@@ -140,6 +140,13 @@ export class SystemFont {
     }
   }
 
+  /** Every indexed installed face in index order (fontist, user, system) —
+   * the candidate pool the manifest and weights kernels look families up
+   * in. */
+  async locatedEntries(): Promise<FoundStyle[]> {
+    return (await this.allIndexEntries()).map(toFoundStyle);
+  }
+
   private async allIndexEntries(): Promise<SystemIndexFont[]> {
     const set = this.indexSet ?? (this.indexSet = this.buildIndexes(null));
     const entries: SystemIndexFont[] = [];

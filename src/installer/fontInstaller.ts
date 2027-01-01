@@ -25,7 +25,12 @@ import { FontistIndex } from '../index/installed/collectionIndexes.js';
 import { FontFile } from '../fonts/fontFile.js';
 import { SfntFont } from '../fonts/sfnt/sfntFont.js';
 import { fileWeight } from '../formula/fileWeight.js';
-import { canonicalFor, pureWeightName } from '../formula/weights.js';
+import {
+  kernelFormulaFrom,
+  kernelPlanInstall,
+  type KernelInstancingRequest,
+  type KernelPlanStyle,
+} from '../kernel/api.js';
 import { sharedFontisan } from '../engine/node.js';
 import {
   defaultTranscoderRegistry,
@@ -349,19 +354,112 @@ export class FontInstaller {
    * named-instance family (or width-combined sibling) declares is installed
    * from its own static files; a weight none reaches is instanced from the
    * family's variable file; a weight the file cannot reach warns, never
-   * raises. */
+   * raises. The plan (which styles satisfy the request, which variable
+   * instancing requests remain, which weights are unreachable) is the
+   * fontist-rs kernel's decision; this method performs the IO. */
   private async satisfyRequestedWeights(fontsPaths: string[]): Promise<void> {
     const requested = this.formatSpec?.weights ?? [];
     if (requested.length === 0) return;
 
     const present = await this.weightsInFormulaDirectory();
-    const missing = requested.filter((weight) => !present.includes(weight));
-    const afterNamed = await this.installNamedInstanceWeights(missing, fontsPaths);
-    const stillMissing = await this.instanceMissingWeights(afterNamed, fontsPaths);
+    const family = this.fontName ?? this.formula.name ?? '';
+    const plan = kernelPlanInstall(kernelFormulaFrom(this.formula), family, requested, present);
+
+    const namedStyles = this.planStyles(plan.styles);
+    if (namedStyles.length > 0) {
+      const groups = new Map<Resource, FontStyle[]>();
+      for (const style of namedStyles) {
+        const resource = this.resourceForStyle(style);
+        const group = groups.get(resource) ?? [];
+        group.push(style);
+        groups.set(resource, group);
+      }
+      for (const [resource, group] of groups) {
+        await this.installStyleGroup(resource, group, fontsPaths);
+      }
+    }
+
+    const successfulWeights = new Set<number>();
+    for (const request of plan.instances) {
+      const style = this.variableStyleFor(request);
+      if (style === null) continue;
+      try {
+        const cut = await this.instanceStyleAtWeight(style, request.weight);
+        if (cut) {
+          fontsPaths.push(cut);
+          successfulWeights.add(request.weight);
+        }
+      } catch (err) {
+        this.ctx.ui.warn(
+          `Could not instance ${style.familyName ?? ''} at weight ${request.weight}: ` +
+            `${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    const stillMissing =
+      plan.unreachable.length > 0
+        ? plan.unreachable
+        : [...new Set(plan.instances.map((request) => request.weight))].filter(
+            (weight) => !successfulWeights.has(weight),
+          );
     if (stillMissing.length === 0) return;
     this.ctx.ui.warn(
       `Formula ${this.formula.key()} cannot reach weight ${stillMissing.join(', ')} ` +
         `for ${this.fontName ?? this.formula.name ?? this.formula.key()}; installed what it has`,
+    );
+  }
+
+  /** The formula styles the kernel's plan selected for installation. */
+  private planStyles(planned: KernelPlanStyle[]): FontStyle[] {
+    const styles = this.formula.allFonts().flatMap((font) => font.styles);
+    const used = new Set<FontStyle>();
+    const result: FontStyle[] = [];
+    for (const entry of planned) {
+      const exact = styles.find(
+        (style) =>
+          !used.has(style) &&
+          (style.familyName ?? '') === entry.family_name &&
+          (style.type ?? '') === entry.type &&
+          (style.font ?? null) === (entry.font ?? null) &&
+          (style.sourceFont ?? null) === (entry.source_font ?? null),
+      );
+      const loose =
+        exact ??
+        styles.find(
+          (style) =>
+            !used.has(style) &&
+            (style.familyName ?? '') === entry.family_name &&
+            (style.type ?? '') === entry.type,
+        );
+      if (loose) {
+        used.add(loose);
+        result.push(loose);
+      }
+    }
+    return result;
+  }
+
+  /** The formula style an instancing request names. */
+  private variableStyleFor(request: KernelInstancingRequest): FontStyle | null {
+    const styles = this.formula
+      .allFonts()
+      .flatMap((font) => font.styles)
+      .filter((style) => style.isVariableFont());
+    return (
+      styles.find(
+        (style) =>
+          (style.familyName ?? '') === request.family_name &&
+          (style.type ?? '') === request.type &&
+          (style.font ?? null) === (request.font ?? null) &&
+          (style.sourceFont ?? null) === (request.source_font ?? null),
+      ) ??
+      styles.find(
+        (style) =>
+          (style.familyName ?? '') === request.family_name &&
+          (style.type ?? '') === request.type,
+      ) ??
+      null
     );
   }
 
@@ -381,98 +479,6 @@ export class FontInstaller {
       return [];
     }
     return weights;
-  }
-
-  private async installNamedInstanceWeights(
-    missing: number[],
-    fontsPaths: string[],
-  ): Promise<number[]> {
-    if (missing.length === 0) return missing;
-    const base = (this.fontName ?? this.formula.name ?? '').toLowerCase();
-
-    const styles = this.formula
-      .allFonts()
-      .flatMap((font) => font.styles)
-      .filter(
-        (style) =>
-          style.weight !== null &&
-          style.weight !== undefined &&
-          missing.includes(style.weight) &&
-          !style.isVariableFont() &&
-          (equalsIgnoreCase(style.familyName, base) ||
-            (style.familyName ?? '').toLowerCase().startsWith(`${base} `)),
-      );
-
-    const siblings = this.formula
-      .allFonts()
-      .flatMap((font) => font.styles)
-      .filter((style) => {
-        const suffix = instanceSuffix(style, base);
-        const weight = canonicalFor(suffix);
-        return (
-          style.weight === null &&
-          !style.isVariableFont() &&
-          pureWeightName(suffix) &&
-          weight !== null &&
-          missing.includes(weight)
-        );
-      });
-
-    const all = [...styles, ...siblings];
-    if (all.length > 0) {
-      const groups = new Map<Resource, FontStyle[]>();
-      for (const style of all) {
-        const resource = this.resourceForStyle(style);
-        const group = groups.get(resource) ?? [];
-        group.push(style);
-        groups.set(resource, group);
-      }
-      for (const [resource, group] of groups) {
-        await this.installStyleGroup(resource, group, fontsPaths);
-      }
-    }
-
-    const satisfied = new Set<number>();
-    for (const style of styles) {
-      if (style.weight !== null && style.weight !== undefined) satisfied.add(style.weight);
-    }
-    for (const style of siblings) {
-      const weight = canonicalFor(instanceSuffix(style, base));
-      if (weight !== null) satisfied.add(weight);
-    }
-    return missing.filter((weight) => !satisfied.has(weight));
-  }
-
-  private async instanceMissingWeights(
-    missing: number[],
-    fontsPaths: string[],
-  ): Promise<number[]> {
-    if (missing.length === 0) return missing;
-    const variableStyles = this.formula
-      .allFonts()
-      .flatMap((font) => font.styles)
-      .filter((style) => style.isVariableFont());
-    if (variableStyles.length === 0) return missing;
-
-    const still = [...missing];
-    for (const weight of missing) {
-      for (const style of variableStyles) {
-        try {
-          const cut = await this.instanceStyleAtWeight(style, weight);
-          if (cut) {
-            fontsPaths.push(cut);
-            const index = still.indexOf(weight);
-            if (index >= 0) still.splice(index, 1);
-          }
-        } catch (err) {
-          this.ctx.ui.warn(
-            `Could not instance ${style.familyName ?? ''} at weight ${weight}: ` +
-              `${err instanceof Error ? err.message : String(err)}`,
-          );
-        }
-      }
-    }
-    return still;
   }
 
   private async instanceStyleAtWeight(
@@ -579,12 +585,6 @@ function detectFontFormat(filePath: string): string {
   return ['ttf', 'otf', 'woff', 'woff2', 'ttc', 'otc', 'dfont'].includes(extension)
     ? extension
     : 'ttf';
-}
-
-function instanceSuffix(style: FontStyle, base: string): string {
-  const prefix = `${base} `;
-  const family = (style.familyName ?? '').toLowerCase();
-  return family.startsWith(prefix) ? family.slice(prefix.length) : family;
 }
 
 /** Ruby `FontOperations::Instance.file_name`: "Font[wght].ttf" at wght=300 →

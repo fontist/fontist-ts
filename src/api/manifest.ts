@@ -13,12 +13,15 @@ import { Font, type FontOptions } from './font.js';
 import { SystemFont, type FoundStyle } from '../system/systemFont.js';
 import { FormulaRepository } from '../formula/formulaRepository.js';
 import { fileWeight } from '../formula/fileWeight.js';
-import { canonicalFor } from '../formula/weights.js';
 import {
-  groupLocated,
-  selectLocated,
-  styleLabel,
-} from '../formula/manifestSelection.js';
+  fromKernelLocated,
+  kernelEntriesForFamily,
+  kernelManifestLocate,
+  kernelManifestSelect,
+  type KernelFileWeightRow,
+  type KernelLocatedFont,
+  type KernelManifestRequest,
+} from '../kernel/api.js';
 
 /** Font options a manifest entry can carry next to its styles (Ruby
  * `Manifest::FONT_OPTIONS`). */
@@ -55,8 +58,6 @@ export class ManifestFont extends SerializableModel {
   declare fallbackToOriginal: boolean | null;
   declare instance: string | null;
   declare weights: number[];
-
-  private cutWeightCache: Map<string, number | null> | null = null;
 
   static override define(d: ModelDefinition) {
     d.attribute('name', 'string');
@@ -98,19 +99,12 @@ export class ManifestFont extends SerializableModel {
 
   /** Locates the entry's files: every style (or the untyped lookup when no
    * style is named), one static cut per style and weight, fontist-managed
-   * first (Ruby `style_paths`). */
+   * first (Ruby `style_paths`). The selection runs in the fontist-rs
+   * kernel over the installed-font pool; the host reads each candidate
+   * face's OS/2 weight and supplies it. */
   async stylePaths(ctx: FontistContext, locations = false): Promise<FoundStyle[]> {
-    const styles = this.styles.length > 0 ? this.styles : [null];
-    const located: FoundStyle[] = [];
-    for (const style of styles) {
-      const found = await this.findFontWithName(ctx, this.name ?? '', style);
-      if (!found || found.length === 0) {
-        if (locations) throw new MissingFontError(this.name ?? '', style);
-        continue;
-      }
-      located.push(...found);
-    }
-    return located;
+    const request = await this.manifestRequest(ctx, locations);
+    return kernelManifestSelect(request).map((entry): FoundStyle => fromKernelLocated(entry));
   }
 
   /** Located cuts grouped by `[style label, weight]` (Ruby `group_paths`). */
@@ -118,16 +112,12 @@ export class ManifestFont extends SerializableModel {
     ctx: FontistContext,
     locations = false,
   ): Promise<{ label: string; weight: number | null; fullName: string; paths: string[] }[]> {
-    const located = await this.stylePaths(ctx, locations);
-    const weights = new Map<FoundStyle, number | null>();
-    for (const entry of located) {
-      weights.set(entry, await this.cutWeight(ctx, entry));
-    }
-    return groupLocated(located, (entry) => weights.get(entry) ?? null).map((group) => ({
-      label: group.label,
-      weight: group.weight,
-      fullName: group.entries[0]?.fullName ?? '',
-      paths: group.entries.map((entry) => entry.path),
+    const request = await this.manifestRequest(ctx, locations);
+    return kernelManifestLocate(request).map((cut) => ({
+      label: cut.type,
+      weight: cut.weight,
+      fullName: cut.full_name,
+      paths: cut.paths,
     }));
   }
 
@@ -172,52 +162,44 @@ export class ManifestFont extends SerializableModel {
     };
   }
 
-  private async findFontWithName(
+  /** The kernel request for this entry: the full installed-font pool in
+   * index order, the requested styles, the spec's selection contract and
+   * the OS/2 weights the host read for the candidate faces. Per-style
+   * missing lookups throw `MissingFontError` when `locations` is set, as
+   * Ruby's `style_paths(locations: true)` does. */
+  private async manifestRequest(
     ctx: FontistContext,
-    font: string,
-    style: string | null,
-  ): Promise<FoundStyle[] | null> {
+    locations: boolean,
+  ): Promise<KernelManifestRequest> {
+    const name = this.name ?? '';
     const systemFont = new SystemFont(ctx);
-    const located = [
-      ...((await systemFont.findStyles(font, style)) ?? []),
-      ...(await systemFont.typographicFamilyCuts(font, style)),
-      ...(await systemFont.siblingFamilyCuts(font, style)),
-    ];
-    const byFace = new Map<string, FoundStyle>();
-    for (const entry of located) {
-      const key = `${entry.path}\u0000${entry.collectionIndex ?? ''}`;
-      if (!byFace.has(key)) byFace.set(key, entry);
+    const pool = await systemFont.locatedEntries();
+    const requestedStyles = this.styles.length > 0 ? this.styles : [null];
+    const candidates = new Map<string, KernelLocatedFont>();
+    for (const style of requestedStyles) {
+      const found = kernelEntriesForFamily(pool, name, style);
+      if (found.length === 0) {
+        if (locations) throw new MissingFontError(name, style);
+        continue;
+      }
+      for (const entry of found) {
+        candidates.set(`${entry.path}\u0000${entry.collection_index ?? ''}`, entry);
+      }
     }
-    const unique = Array.from(byFace.values());
-    if (unique.length === 0) return null;
-
+    const fileWeights: KernelFileWeightRow[] = [];
+    for (const entry of candidates.values()) {
+      const weight = await fileWeight(entry.path, entry.collection_index);
+      if (weight !== null) fileWeights.push([entry.path, entry.collection_index, weight]);
+    }
     const spec = this.formatSpec();
-    const weights = new Map<FoundStyle, number | null>();
-    for (const entry of unique) {
-      weights.set(entry, await this.cutWeight(ctx, entry));
-    }
-    // The weight used for the static/variable decision is the file's own
-    // weight; grouping below uses the same cut weights.
-    const selected = selectLocated(
-      unique,
-      { allVariants: spec.allVariants, variableRequested: spec.variableRequested() },
-      (entry) => weights.get(entry) ?? null,
-    );
-    return selected;
-  }
-
-  /** The weight the installed file carries, by the same resolution
-   * `weights_for` reports; keyed by the face (path + collection_index). */
-  private async cutWeight(ctx: FontistContext, entry: FoundStyle): Promise<number | null> {
-    void ctx;
-    if (!this.cutWeightCache) this.cutWeightCache = new Map();
-    const key = `${entry.path}\u0000${entry.collectionIndex ?? ''}`;
-    if (this.cutWeightCache.has(key)) return this.cutWeightCache.get(key) ?? null;
-    const weight =
-      (await fileWeight(entry.path, entry.collectionIndex)) ??
-      canonicalFor(styleLabel(entry));
-    this.cutWeightCache.set(key, weight);
-    return weight;
+    return {
+      family: name,
+      styles: this.styles,
+      located: pool,
+      allVariants: spec.allVariants,
+      variableRequested: spec.variableRequested(),
+      fileWeights,
+    };
   }
 
   private async staticDefaultShadowedByVariable(

@@ -20,7 +20,7 @@ import {
 } from '../locations/installLocation.js';
 import { FontInstaller } from '../installer/fontInstaller.js';
 import { Fontconfig } from '../fontconfig/fontconfig.js';
-import { SystemFont, type FoundStyle } from '../system/systemFont.js';
+import { SystemFont } from '../system/systemFont.js';
 import { FontPath } from '../fonts/fontPath.js';
 import type { FontModel } from '../formula/models.js';
 import { defaultUserFontPath } from '../system/fontDirs.js';
@@ -28,13 +28,13 @@ import { FormulaSuggestion } from '../formula/formulaSuggestion.js';
 import { ensureFormulasAvailable } from '../repo/formulasRepo.js';
 import { mkdirp } from '../util/fsx.js';
 import { fileWeight } from '../formula/fileWeight.js';
+import type { LocatedCut } from '../formula/weights.js';
 import {
-  DeclaredWeights,
-  canonicalFor,
-  resolveWeight,
-  type LocatedCut,
-} from '../formula/weights.js';
-import { styleLabel, weightFoldedIntoFamily } from '../formula/manifestSelection.js';
+  kernelEntriesForFamily,
+  kernelWeightsFor,
+  type KernelFileWeightRow,
+  type KernelLocatedFont,
+} from '../kernel/api.js';
 
 export interface FontOptions {
   name?: string | null;
@@ -488,60 +488,47 @@ export class Font {
   /** A family's cuts come from three lookups: the family's own index
    * entries, the cuts whose typographic family is the requested one, and
    * the weight instances a width-combined family carries under its own
-   * RIBBI families (fontist/fontist#607). */
+   * RIBBI families (fontist/fontist#607). The lookups, shared by the
+   * weights and manifest kernels, run in the fontist-rs kernel; the host
+   * reads each candidate face's OS/2 weight and supplies it. */
   private async weightsForName(name: string): Promise<LocatedCut[]> {
-    const entries = [
-      ...((await this.systemFont.findStyles(name)) ?? []),
-      ...(await this.systemFont.typographicFamilyCuts(name)),
-      ...(await this.systemFont.siblingFamilyCuts(name)),
-    ];
-    const byFace = new Map<string, FoundStyle>();
-    for (const entry of entries) {
-      const key = `${entry.path}\u0000${entry.collectionIndex ?? ''}`;
-      if (!byFace.has(key)) byFace.set(key, entry);
-    }
-    const declared = await this.declaredWeights(name);
-    const cuts: LocatedCut[] = [];
-    for (const entry of byFace.values()) {
-      if (entry.variableFont) continue;
-      const weight = await this.entryWeight(entry, declared);
-      if (weight === null) continue;
-      cuts.push({
-        family: entry.familyName ?? '',
-        style: styleLabel(entry),
-        path: entry.path,
-        weight,
-      });
-    }
-    return cuts;
+    const pool = await this.systemFont.locatedEntries();
+    const candidates = kernelEntriesForFamily(pool, name, null);
+    const fileWeights = await this.fileWeightsFor(candidates);
+    const declaredRows = await this.declaredWeightRows(name);
+    return kernelWeightsFor(name, pool, declaredRows, fileWeights);
   }
 
-  /** A folded cut reports the weight its file carries; a plain style
-   * resolves through the declaration layer first (fontist/fontist#575). */
-  private async entryWeight(
-    entry: FoundStyle,
-    declared: DeclaredWeights,
-  ): Promise<number | null> {
-    if (weightFoldedIntoFamily(entry)) {
-      return (
-        (await fileWeight(entry.path, entry.collectionIndex)) ??
-        canonicalFor(styleLabel(entry))
-      );
+  /** OS/2 weights of the candidate faces, read through the host font
+   * reader and handed to the kernel as `(path, collection_index, weight)`
+   * rows. Faces whose weight cannot be read are omitted (the kernel then
+   * falls back to the canonical name mapping). */
+  private async fileWeightsFor(entries: KernelLocatedFont[]): Promise<KernelFileWeightRow[]> {
+    const rows: KernelFileWeightRow[] = [];
+    for (const entry of entries) {
+      const weight = await fileWeight(entry.path, entry.collection_index);
+      if (weight !== null) rows.push([entry.path, entry.collection_index, weight]);
     }
-    return resolveWeight(
-      entry.subfamily,
-      declared.for(entry.familyName, entry.subfamily),
-      await fileWeight(entry.path, entry.collectionIndex),
-    );
+    return rows;
   }
 
   /** Declarations from the formula reachable at key or name, keyed by
    * `[family_name, type]` so a named-instance family's weight never answers
    * for the base family (fontist/formulas#327). */
-  private async declaredWeights(name: string): Promise<DeclaredWeights> {
+  private async declaredWeightRows(
+    name: string,
+  ): Promise<[string, string | null, number][]> {
     const formula = await this.repository.findByKeyOrName(name);
-    if (!formula) return new DeclaredWeights();
-    return DeclaredWeights.fromStyles(formula.allFonts().flatMap((font) => font.styles));
+    if (!formula) return [];
+    const rows: [string, string | null, number][] = [];
+    for (const font of formula.allFonts()) {
+      for (const style of font.styles) {
+        if (style.weight !== null && style.weight !== undefined) {
+          rows.push([style.familyName ?? '', style.type, style.weight]);
+        }
+      }
+    }
+    return rows;
   }
 
   private async formulasFor(name: string, all = false): Promise<Formula[]> {

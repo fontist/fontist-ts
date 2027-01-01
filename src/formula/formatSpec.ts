@@ -1,4 +1,40 @@
+/**
+ * Format requirements for font installation and lookup, mirroring
+ * `Fontist::FormatSpec` (fontist/fontist#591/#601). The contract decisions
+ * (option precedence, variable-axis parsing, derived predicates, instance
+ * coordinates) live in the shared fontist-rs kernel (`format_spec` module);
+ * this class carries the field shape and the public API.
+ */
 import { InstanceError } from '../errors/errors.js';
+import { KernelError } from '../kernel/kernel.js';
+import {
+  kernelFormatSpecBuild,
+  kernelFormatSpecFromOptions,
+  kernelFormatSpecInstanceCoordinates,
+  kernelFormatSpecNeedsTranscode,
+  kernelParseVariableAxes,
+  type KernelFormatSpecOut,
+} from '../kernel/api.js';
+
+interface FormatSpecDerived {
+  hasConstraints: boolean;
+  variableRequested: boolean;
+  staticRequested: boolean;
+  subsetRequested: boolean;
+  instanceRequested: boolean;
+  specificCollectionIndex: boolean;
+}
+
+function derivedOf(built: KernelFormatSpecOut): FormatSpecDerived {
+  return {
+    hasConstraints: built.flags.has_constraints,
+    variableRequested: built.flags.variable_requested,
+    staticRequested: built.flags.static_requested,
+    subsetRequested: built.flags.subset_requested,
+    instanceRequested: built.flags.instance_requested,
+    specificCollectionIndex: built.flags.specific_collection_index,
+  };
+}
 
 /** Encapsulates format requirements (format, variable axes, static/variable
  * selection, transcode hints, weights, font operations) passed through the
@@ -25,77 +61,95 @@ export class FormatSpec {
    * formula ships: each missing one is instanced from the variable file. */
   readonly weights: number[];
   readonly fallbackToOriginal: boolean;
+  #derived: FormatSpecDerived;
 
   constructor(options: FormatSpecOptions = {}) {
-    this.format = options.format ?? null;
-    this.variableAxes = parseVariableAxes(options.variableAxes);
-    this.preferVariable = options.preferVariable ?? false;
-    this.variable = options.variable ?? null;
-    this.allVariants = options.allVariants ?? false;
-    this.preferFormat = options.preferFormat ?? null;
-    this.transcodePath = options.transcodePath ?? null;
-    this.keepOriginal = options.keepOriginal ?? true;
-    this.collectionIndex = options.collectionIndex ?? null;
-    this.subsetUnicodes = options.subsetUnicodes ?? null;
-    this.subsetText = options.subsetText ?? null;
-    this.instance = options.instance ?? null;
-    this.weights = parseWeights(options.weights);
-    this.fallbackToOriginal = options.fallbackToOriginal ?? false;
+    const built = kernelFormatSpecBuild({
+      format: options.format ?? null,
+      variable_axes: parseVariableAxes(options.variableAxes),
+      prefer_variable: options.preferVariable === true,
+      variable: options.variable ?? null,
+      all_variants: options.allVariants === true,
+      prefer_format: options.preferFormat ?? null,
+      transcode_path: options.transcodePath ?? null,
+      keep_original: options.keepOriginal ?? null,
+      collection_index: options.collectionIndex ?? null,
+      subset_unicodes: options.subsetUnicodes ?? null,
+      subset_text: options.subsetText ?? null,
+      instance: options.instance ?? null,
+      weights: parseWeights(options.weights),
+      fallback_to_original: options.fallbackToOriginal === true,
+    });
+    this.format = built.spec.format ?? null;
+    this.variableAxes = built.spec.variable_axes ?? [];
+    this.preferVariable = built.spec.prefer_variable === true;
+    this.variable = built.spec.variable ?? null;
+    this.allVariants = built.spec.all_variants === true;
+    this.preferFormat = built.spec.prefer_format ?? null;
+    this.transcodePath = built.spec.transcode_path ?? null;
+    this.keepOriginal = built.spec.keep_original !== false;
+    this.collectionIndex = built.spec.collection_index ?? null;
+    this.subsetUnicodes = built.spec.subset_unicodes ?? null;
+    this.subsetText = built.spec.subset_text ?? null;
+    this.instance = built.spec.instance ?? null;
+    this.weights = built.spec.weights ?? [];
+    this.fallbackToOriginal = built.spec.fallback_to_original === true;
+    this.#derived = derivedOf(built);
   }
 
   /** Ruby `FormatSpec.from_options`: explicit --static/--variable flags win
    * over legacy prefer_variable; --both maps to all_variants. */
   static fromOptions(options: FormatSpecFromOptions = {}): FormatSpec {
-    let preference: boolean | null = null;
-    if (options.variable === true) preference = true;
-    else if (options.static === true) preference = false;
-
-    const preferVariable =
-      preference === null &&
-      (options.preferVariable === true ||
-        options.variable === true ||
-        options.prefer_variable === true);
-
-    return new FormatSpec({
+    const built = kernelFormatSpecFromOptions({
       format: options.format ?? null,
-      variableAxes: parseVariableAxes(options.variableAxes ?? options.variable_axes),
-      preferVariable,
-      variable: preference,
-      allVariants:
+      variable_axes: parseVariableAxes(options.variableAxes ?? options.variable_axes),
+      prefer_variable: options.preferVariable === true || options.prefer_variable === true,
+      variable: options.variable === true,
+      static_only: options.static === true,
+      both:
         options.both === true ||
         options.allVariants === true ||
         options.all_variants === true,
-      preferFormat: options.preferFormat ?? options.prefer_format ?? null,
-      transcodePath: options.transcodePath ?? options.transcode_path ?? null,
-      keepOriginal:
-        options.keepOriginal ?? options.keep_original ?? true,
-      collectionIndex: options.collectionIndex ?? options.collection_index ?? null,
-      subsetUnicodes: options.subsetUnicodes ?? options.subset_unicodes ?? null,
-      subsetText: options.subsetText ?? options.subset_text ?? null,
+      prefer_format: options.preferFormat ?? options.prefer_format ?? null,
+      transcode_path: options.transcodePath ?? options.transcode_path ?? null,
+      keep_original: options.keepOriginal ?? options.keep_original ?? true,
+      collection_index: options.collectionIndex ?? options.collection_index ?? null,
+      subset_unicodes: options.subsetUnicodes ?? options.subset_unicodes ?? null,
+      subset_text: options.subsetText ?? options.subset_text ?? null,
       instance: options.instance ?? null,
-      weights: options.weights ?? null,
-      fallbackToOriginal:
+      weights: parseWeights(options.weights),
+      fallback_to_original:
         options.fallbackToOriginal ?? options.fallback_to_original ?? false,
+    });
+    const spec = built.spec;
+    return new FormatSpec({
+      format: spec.format,
+      variableAxes: spec.variable_axes ?? [],
+      preferVariable: spec.prefer_variable,
+      variable: spec.variable,
+      allVariants: spec.all_variants,
+      preferFormat: spec.prefer_format,
+      transcodePath: spec.transcode_path,
+      keepOriginal: spec.keep_original,
+      collectionIndex: spec.collection_index,
+      subsetUnicodes: spec.subset_unicodes,
+      subsetText: spec.subset_text,
+      instance: spec.instance,
+      weights: spec.weights,
+      fallbackToOriginal: spec.fallback_to_original,
     });
   }
 
   hasConstraints(): boolean {
-    return Boolean(
-      this.format ||
-        this.variableAxes.length > 0 ||
-        this.preferVariable ||
-        this.variable !== null ||
-        this.allVariants ||
-        this.preferFormat,
-    );
+    return this.#derived.hasConstraints;
   }
 
   variableRequested(): boolean {
-    return this.variable === true || this.variableAxes.length > 0 || this.preferVariable;
+    return this.#derived.variableRequested;
   }
 
   staticRequested(): boolean {
-    return this.variable === false;
+    return this.#derived.staticRequested;
   }
 
   axes(): string[] {
@@ -103,18 +157,15 @@ export class FormatSpec {
   }
 
   needsTranscode(availableFormats: string[]): boolean {
-    return this.format !== null && !availableFormats.includes(this.format);
+    return kernelFormatSpecNeedsTranscode(this.format, availableFormats);
   }
 
   subsetRequested(): boolean {
-    return !(
-      (this.subsetUnicodes ?? '').trim().length === 0 &&
-      (this.subsetText ?? '').length === 0
-    );
+    return this.#derived.subsetRequested;
   }
 
   instanceRequested(): boolean {
-    return (this.instance ?? '').trim().length > 0;
+    return this.#derived.instanceRequested;
   }
 
   /** Axis coordinates of the requested instance: {"wght": 300}. */
@@ -123,7 +174,7 @@ export class FormatSpec {
   }
 
   hasSpecificCollectionIndex(): boolean {
-    return this.collectionIndex !== null;
+    return this.#derived.specificCollectionIndex;
   }
 
   /** Ruby `specific_collection_index?` alias. */
@@ -166,12 +217,8 @@ export interface FormatSpecFromOptions extends FormatSpecOptions {
 }
 
 export function parseVariableAxes(value: string | string[] | null | undefined): string[] {
-  if (value === null || value === undefined) return [];
-  if (Array.isArray(value)) return value.filter(Boolean);
-  return value
-    .split(',')
-    .map((axis) => axis.trim())
-    .filter((axis) => axis.length > 0);
+  const parsed = kernelParseVariableAxes(value ?? null);
+  return (parsed ?? []).filter((axis) => axis.length > 0);
 }
 
 function parseWeights(value: number[] | string | null | undefined): number[] {
@@ -191,14 +238,15 @@ export function parseInstanceCoordinates(
 ): Record<string, number> {
   const coordinates: Record<string, number> = {};
   if (instance === null || instance === undefined) return coordinates;
-  for (const part of instance.split(',').map((s) => s.trim()).filter((s) => s.length > 0)) {
-    const match = /^([A-Za-z][A-Za-z0-9 ]{2,3})=(-?\d+(?:\.\d+)?)$/.exec(part);
-    if (!match) {
-      throw new InstanceError(
-        `Invalid instance '${part}'. Use e.g. wght=300,wdth=90`,
-      );
-    }
-    coordinates[match[1]!] = Number.parseFloat(match[2]!);
+  let rows: [string, number][];
+  try {
+    rows = kernelFormatSpecInstanceCoordinates(instance);
+  } catch (error) {
+    if (error instanceof KernelError) throw new InstanceError(error.message);
+    throw error;
+  }
+  for (const [tag, value] of rows) {
+    coordinates[tag] = value;
   }
   return coordinates;
 }

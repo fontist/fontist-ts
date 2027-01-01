@@ -1,67 +1,76 @@
-# Shared-kernel decision + wasm target (fontist-ts#23)
+# Shared-kernel decision + wasm target (fontist-ts#23, #29)
 
-Date: 2026-12-31. Status: decided and implemented for this issue.
+Date: 2026-12-31 (decision, #23); 2027-01-01 (direction 2 implemented, #29).
+Status: direction 2 implemented — the product kernel is shared from
+`fontist/fontist-rs` as a vendored wasm32 artifact.
 
 ## Decision
 
-**The TypeScript port keeps its own implementation of the product semantics
-(formulas, weights resolution, manifest selection, install planning), and
-consumes the Rust font engine as a vendored wasm32 artifact — the `fontisan-ts`
-vendor pattern.** A later move of the product kernels to `fontist/fontist-rs`
-through wasm-bindgen remains the target architecture (fontist/fontist#609) and
-is unblocked by keeping the kernels as pure data-in/data-out modules.
+**The product semantics (weights resolution, manifest locate, install
+planning, CSS faces, the format spec contract) live in `fontist/fontist-rs`
+and are consumed by the TypeScript port as a vendored wasm32 artifact — the
+`fontisan-ts` vendor pattern.** The TypeScript modules keep only the public
+API shape and the IO layers (download, extract, installed-font indexes,
+CLI). The conformance corpus stays the arbiter across the swap.
 
-### Evidence considered
+Issue #23 originally chose direction 1 (keep the semantics in TypeScript)
+because `fontist/fontist-rs` at `25352bb` lacked the manifest selection and
+install-planning kernels, had no wasm surface, and the `fontist` crate was
+not on crates.io; the decision kernels were isolated as pure modules for a
+mechanical swap. That swap is issue #29:
 
-- `fontist/fontist-rs` at `25352bb` (checked 2026-12-31) carries
-  `weights::canonical_for`, the v5 formula model and `[family_name, type]`-
-  keyed declared weights, the formula index build, and the CSS style-face
-  resolution. It does **not** yet carry the manifest static/variable selection
-  contract (`fontist/fontist#601`), the `weights_for` resolution or the install
-  planning (`fontist/fontist#591`, `#607`), or any wasm-bindgen/C-ABI surface
-  (open work: fontist/fontist-rs#2).
-- The `fontist` crate is **not published on crates.io** (the registry API
-  reports `crate 'fontist' does not exist`); only the repository's git history
-  exists. `fontist-py` pins it by `RS_REV`.
-- `fontist/fontist-ts` already implements the rest of the product stack
-  (formula repository and indexes, installed-font indexes, SFNT/OS2 parsing,
-  download/extract/install locations, CLI). Blocking the #591/#601/#607
-  surfaces on an unpublished Rust kernel would leave the port without the
-  manifest contract the Ruby gem ships.
-- The conformance corpus is the arbiter: the Ruby tier generates goldens
-  (`scripts/generate-corpus-goldens.rb`) over the pinned `fontist/formulas` v5
-  corpus, and `spec/corpusConformance.spec.ts` requires the TypeScript port to
-  decide identically (declared weights, css faces, formula indexes).
+- `fontist/fontist-rs` now carries the manifest locate contract
+  (`manifest`), `weights_for` (`weights`), install planning (`plan`, `#591`
+  / `#607`), the format spec (`format_spec`), CSS faces (`styles`), the v5
+  formula model and the `[family_name, type]`-keyed declared weights
+  (`formulas`), and the formula index build (`index`), with Ruby-tier
+  corpus goldens (`crates/fontist/tests/goldens/corpus_goldens.json`).
+- The crate is published on crates.io: `fontist` 0.1.0 carried the product
+  kernels; 0.1.1 adds the wasm32 C-ABI surface (`crates/fontist/src/wasm.rs`,
+  feature `wasm`).
 
-### Boundary kept for a future kernel swap
+### Kernel artifact (issue #29)
 
-The decisions that would live in a shared kernel are isolated as pure modules
-with no IO and no Node built-ins, so replacing them with a fontist-rs wasm
-kernel is mechanical:
+- **Build**: `fontist` built for `wasm32-unknown-unknown` with
+  `--no-default-features --features wasm`. Without the `fontisan-engine`
+  feature the crate carries only the pure decision kernels; the host reads
+  each installed face's OS/2 weight through its own font reader and passes
+  `(path, collection_index, weight)` rows to the kernel ops. The C ABI is
+  JSON in / JSON out over linear memory (`fontist_kernel_abi_version`,
+  `fontist_kernel_alloc`/`free`, `fontist_kernel_call`, `fontist_kernel_result_ptr`/`len`),
+  ABI version 1.
+- **Vendored**: `vendor/fontist-kernel.wasm` built from `KERNEL_REV`
+  (fontist-rs), provenance in `vendor/FONTIST_KERNEL_BUILT_FROM.json`, sha256
+  compiled into `src/kernel/integrity.ts`, and the same bytes embedded as
+  base64 in `src/kernel/wasmBytes.ts` so no platform fetch/fs path is needed.
+  `src/kernel/kernel.ts` compiles the embedded bytes once at module
+  evaluation (top-level await, so browsers never need main-thread synchronous
+  compilation of the large module) and the decision API stays synchronous in
+  Node and browsers. The bytes are sha256-verified before compilation
+  (`KernelIntegrityError`); the bundled sha256 is the pure-TS
+  `src/kernel/sha256.ts` (crypto.subtle is async).
+  `scripts/refresh-fontist-wasm.sh` rebuilds the artifact at the pinned rev
+  and rewrites provenance, checksum and embedded bytes; CI's
+  `refresh-builds` job rebuilds it.
+- **Consumers**: `src/kernel/api.ts` adapts the JSON ops to the TypeScript
+  types. `src/formula/weights.ts`, `manifestSelection.ts`, `cssStyles.ts`
+  and `formatSpec.ts` delegate their decisions to the kernel while keeping
+  their exported API; `Font.weightsFor`, `ManifestFont`'s locate
+  (`stylePaths`/`groupPaths`/`toResponse`) and `FontInstaller`'s weights
+  request plan run the kernel ops. The browser entry (`@fontist/fontist/browser`)
+  re-exports the kernel-backed pure API; the Node entry adds the IO layers.
+  The host reads OS/2 weights (`src/formula/fileWeight.ts`) only for the
+  candidate faces the kernel's family lookups return.
+- **Conformance**: `scripts/generate-kernel-goldens.rb` regenerates
+  `spec/fixtures/kernel-goldens.json.gz` from the Ruby tier over the
+  `fontist/formulas` corpus pinned in `FORMULAS_REV` (declared weights,
+  `weights_for` cuts, manifest locate under the four format specs, install
+  plan, canonical/pure-weight tables, per-formula SHA-256 digests).
+  `spec/kernelConformance.spec.ts` runs the wasm kernel over the corpus and
+  requires identical decisions; `spec/kernelWasm.spec.ts` checks provenance,
+  embedded bytes, checksum and both entries' kernel-backed decisions.
 
-- `src/formula/weights.ts` — canonical CSS weight mapping, `pureWeightName`,
-  `DeclaredWeights`, `resolveWeight`.
-- `src/formula/manifestSelection.ts` — `styleLabel`, static/variable cut
-  selection, `[style label, cut weight]` grouping.
-- `src/formula/formatSpec.ts` — static/variable/weights request contract.
-- `src/formula/cssStyles.ts` — the fixed style-name face table.
-
-### Exact dependency needs on `fontist/fontist-rs` for direction 2
-
-1. A published crate (crates.io `fontist`, or a git rev pinned like
-   `fontist-py`'s `RS_REV`) that reaches the same revision as the faces.
-2. The manifest selection kernel: static/variable cut selection per style
-   label, variable-file fallback, `variable`/`all_variants` requests, and
-   `[style label, cut weight]` grouping.
-3. `weights_for` resolution: declared-weight lookup keyed by
-   `[family_name, type]`, OS/2 weight reading (or fontisan documents), folded
-   named-instance labels, typographic-family and sibling-family cuts.
-4. Install planning: named-instance and width-combined sibling selection under
-   a weights request, `weights_in_formula_directory`, and instancing requests.
-5. A wasm-bindgen (or C-ABI) surface for browser use, checksum-verified at
-   load like the engine artifact below.
-
-## WASM target
+## WASM engine artifact
 
 - `vendor/fontisan.wasm` is the build output of `fontisan-ffi` (ABI 2) from
   `fontist/fontisan-rs` at the rev pinned in `ENGINE_REV`
@@ -71,13 +80,13 @@ kernel is mechanical:
   throws `IntegrityError`).
 - `scripts/refresh-wasm.sh` rebuilds the artifact from the pinned rev and
   rewrites `BUILT_FROM.json` and `integrity.ts`.
-- The npm package now ships a browser entry (`@fontist/fontist/browser`, and
+- The npm package ships a browser entry (`@fontist/fontist/browser`, and
   the `browser` condition of the package root) exporting the pure models,
-  `FormatSpec`/`FormatMatcher`, weights and manifest selection, the CSS face
-  table, and the wasm engine (`loadFontisan`/`Fontisan`) for metadata read,
-  conversion and variable-font instancing. `scripts/check-browser-entry.mjs`
-  walks the built entry's import graph and fails on any Node built-in.
-- The Node installer uses the same vendored engine for weights instancing
+  the kernel-backed weights/manifest/CSS/format-spec API, and the wasm
+  engine (`loadFontisan`/`Fontisan`) for metadata read, conversion and
+  variable-font instancing. `scripts/check-browser-entry.mjs` walks the
+  built entry's import graph and fails on any Node built-in.
+- The Node installer uses the same engine for weights instancing
   (`wght=<weight>` through `OP_INSTANCE`), so requested cuts are produced by
   the engine the Ruby gem also routes through, with no system binary.
 
@@ -85,9 +94,12 @@ kernel is mechanical:
 
 - `fontist/fontist#591` (weights request / instancing / stale variable
   migration), `#601` (manifest locate static cut per style and weight) and
-  `#607` (width-combined sibling families) are implemented in the TypeScript
-  port and covered by mirror tests and the corpus conformance run in CI.
-- The `@fontist/fontist` npm package gains the browser entry and the vendored wasm
-  artifact; no product-kernel behaviour depends on an unpublished crate.
-- Revisit when fontist-rs ships the kernels and a wasm surface; the conformance
-  goldens stay the arbiter across the swap.
+  `#607` (width-combined sibling families) are decided by the shared
+  fontist-rs kernel and covered by TypeScript mirror tests and the Ruby-tier
+  corpus conformance runs in CI (formula model goldens and kernel decision
+  goldens).
+- The `@fontist/fontist` npm package ships the vendored kernel wasm (raw
+  artifact plus embedded bytes) alongside the fontisan engine.
+- The Ruby gem remains the arbiter; any kernel change lands in
+  `fontist/fontist-rs` with its own Ruby-tier conformance run first, and the
+  TypeScript port re-vendors the wasm at the new `KERNEL_REV`.
