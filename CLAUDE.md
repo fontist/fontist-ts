@@ -64,10 +64,18 @@ archives, matches extracted files to formula styles → copies into an **install
   `name` table (family/subfamily/full/postscript/preferred names, ids 1/2/4/6/16/17),
   `fvar` (variable axes), `OS/2` (`usWeightClass`). `FontFile` is the facade over it.
 - `src/formula/weights.ts`, `manifestSelection.ts`, `cssStyles.ts`, `formatSpec.ts` —
-  the pure selection kernels (numeric weights resolution, static/variable manifest cut
-  selection, CSS face table, static/variable/weights request contract). No IO and no Node
-  built-ins; the browser entry re-exports them and a future fontist-rs wasm kernel can
-  replace them (docs/shared-kernel-decision.md).
+  the public API of the shared decision kernels (numeric weights resolution,
+  static/variable manifest cut selection, CSS face table, static/variable/weights request
+  contract). Their decisions run in the vendored fontist-rs kernel wasm; the modules keep
+  only the exported shapes and are browser-safe.
+- `src/kernel/` + `vendor/fontist-kernel.wasm` — the vendored fontist-rs product kernel
+  (weights, manifest locate, install planning, CSS faces, format spec) built for wasm32
+  (ABI 1, feature `wasm`, no fontisan: the host reads OS/2 weights and supplies them).
+  `KERNEL_REV` pins fontist-rs; provenance in `vendor/FONTIST_KERNEL_BUILT_FROM.json`,
+  sha256 in `src/kernel/integrity.ts`, bytes embedded in `src/kernel/wasmBytes.ts` and
+  compiled once at module evaluation (top-level await) so the decision API stays
+  synchronous; rebuild with `scripts/refresh-fontist-wasm.sh`
+  (docs/shared-kernel-decision.md).
 - `src/engine/` + `vendor/fontisan.wasm` — the vendored fontisan engine (wasm32 ABI 2,
   provenance in `vendor/BUILT_FROM.json`, checksum in `src/engine/integrity.ts`,
   rebuild with `scripts/refresh-wasm.sh`). Node installs use it for weights instancing;
@@ -115,4 +123,6 @@ archives, matches extracted files to formula styles → copies into an **install
 - **NEVER hand-roll serialization on models** — extend `src/serialization/` instead.
 - **NEVER delete source files** (data files, fixtures, embedded YAML resources included).
 - **The Ruby gem is the arbiter** — the corpus goldens in `spec/fixtures/corpus-goldens.json.gz`
-  are generated from it (`scripts/generate-corpus-goldens.rb` over the `FORMULAS_REV` corpus).
+  (formula model) and `spec/fixtures/kernel-goldens.json.gz` (shared kernel decisions) are
+  generated from it (`scripts/generate-corpus-goldens.rb` and
+  `scripts/generate-kernel-goldens.rb` over the `FORMULAS_REV` corpus).

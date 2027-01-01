@@ -52,9 +52,11 @@ jobs:
         env:
           FONTIST_REQUIRE_CORPUS: '1'
 
-  # The vendored wasm must still build from fontisan-rs at ENGINE_REV. Byte
-  # identity across toolchains is not asserted; the node job verifies the
-  # vendored artifact by its compiled-in checksum.
+  # The vendored wasms must still build from their pinned sources: the
+  # fontisan engine from fontist/fontisan-rs at ENGINE_REV and the fontist
+  # product kernel from fontist/fontist-rs at KERNEL_REV. Byte identity across
+  # toolchains is not asserted; the node job verifies the vendored artifacts by
+  # their compiled-in checksums.
   refresh-builds:
     runs-on: ubuntu-latest
     steps:
@@ -63,3 +65,15 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: scripts/refresh-wasm.sh
+      - run: scripts/refresh-fontist-wasm.sh
+      - name: Verify the rebuilt fontist kernel answers its ABI
+        run: |
+          node --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            const module = new WebAssembly.Module(readFileSync('vendor/fontist-kernel.wasm'));
+            const ex = new WebAssembly.Instance(module, {}).exports;
+            if (ex.fontist_kernel_abi_version() !== 1) {
+              throw new Error('unexpected fontist kernel ABI ' + ex.fontist_kernel_abi_version());
+            }
+            console.log('fontist kernel ABI', ex.fontist_kernel_abi_version());
+          "

@@ -117,8 +117,8 @@ where a static of the same label exists (fontist/fontist#591, #601, #607).
 
 The package ships a browser entry for the portable subset (no Node built-ins):
 formula/style models, `FormatSpec`/`FormatMatcher`, weights resolution, the
-manifest locate-selection kernel, the CSS face table, and the vendored
-fontisan wasm engine.
+manifest locate-selection kernel, the CSS face table, the embedded fontist-rs
+kernel wasm, and the vendored fontisan wasm engine.
 
 ```ts
 import { loadFontisan, FormatSpec, canonicalFor } from '@fontist/fontist/browser';
@@ -140,6 +140,21 @@ condition; Node consumers keep the full API (filesystem, downloads, CLI).
 throws `IntegrityError`). `npm run refresh-wasm` rebuilds it at the pinned rev
 and rewrites the provenance and checksum. The same engine performs weights
 instancing during Node installs.
+
+### WASM kernel artifact
+
+The shared product kernel — weights resolution, manifest locate, install
+planning, CSS faces and the format spec contract — is the Rust crate
+`fontist/fontist-rs`, built for wasm32 and vendored the same way:
+`vendor/fontist-kernel.wasm` (ABI 1) is built from the rev in `KERNEL_REV`,
+with provenance in `vendor/FONTIST_KERNEL_BUILT_FROM.json` and the sha256 in
+`src/kernel/integrity.ts`. The same bytes are embedded in the package
+(`src/kernel/wasmBytes.ts`), verified, and compiled once at module evaluation
+(top-level await), so `@fontist/fontist/browser` and the Node entry share the
+kernel's decisions with a synchronous call API.
+`npm run refresh-kernel-wasm` rebuilds it at the pinned rev; the host reads
+OS/2 weights (`fileWeight`) for the candidate faces and passes them to the
+kernel.
 
 Everything is context-injectable (`createContext({ paths, ui, config,
 platform })`), so library embedders can redirect where Fontist reads and
@@ -198,12 +213,16 @@ The Ruby gem is the arbiter. `scripts/generate-corpus-goldens.rb` generates
 `fontist/formulas` v5 corpus pinned in `FORMULAS_REV` (declared weights, CSS
 faces, and the default-family/preferred-family/filename indexes).
 `spec/corpusConformance.spec.ts` runs the TypeScript port over the same corpus
-and requires identical decisions. CI fetches the pinned corpus
-(`node scripts/corpus-fetch.mjs`, cached by `FORMULAS_REV`) and sets
-`FONTIST_REQUIRE_CORPUS=1` so a missing corpus fails the job.
+and requires identical decisions. `scripts/generate-kernel-goldens.rb`
+generates `spec/fixtures/kernel-goldens.json.gz` from the Ruby tier for the
+shared fontist-rs kernel decisions (`weights_for`, manifest locate, install
+planning, canonical weight tables); `spec/kernelConformance.spec.ts` runs the
+vendored kernel wasm over the same corpus and requires identical digests.
+CI fetches the pinned corpus (`node scripts/corpus-fetch.mjs`, cached by
+`FORMULAS_REV`) and sets `FONTIST_REQUIRE_CORPUS=1` so a missing corpus fails
+the job.
 
-The shared-kernel decision (issue #23) and the exact dependency needs on
-`fontist/fontist-rs` are recorded in
+The shared-kernel decision (issues #23 and #29) is recorded in
 [`docs/shared-kernel-decision.md`](docs/shared-kernel-decision.md).
 
 ## License

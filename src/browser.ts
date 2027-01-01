@@ -74,4 +74,11 @@ export {
   type CssStyleFace,
 } from './formula/cssStyles.js';
 export { Engine } from './engine/wasm.js';
+export {
+  KERNEL_REV,
+  KERNEL_WASM_SHA256,
+  KERNEL_ABI_VERSION,
+  KernelError,
+  KernelIntegrityError,
+} from './kernel/kernel.js';
 export { InstanceError } from './errors/errors.js';
